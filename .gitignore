@@ -3,3 +3,6 @@ cmake-build-*/
 .vs/
 .idea/
 *.user
+
+# generated: provisional site bundle for a manual Netlify drop
+sunmaster-site.zip

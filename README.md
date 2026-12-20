@@ -1,1 +1,42 @@
-# sun-master
+# SunMaster Match
+
+Plugin de masterización tipo **Match EQ**: le das una pista de referencia (WAV, AIFF, FLAC, OGG, **MP3**; AAC/M4A en macOS y Windows) y adapta la firma espectral de tu proyecto a la de esa referencia.
+
+Formatos: **VST3** (Windows / macOS / Linux), **AU** (macOS), **AAX** (Pro Tools, requiere el SDK de Avid) y **Standalone**.
+
+## Uso
+
+1. Pon el plugin en el bus master, al final de la cadena.
+2. **Load reference...** → elige el MP3/WAV de la canción cuyo sonido quieres.
+3. Pulsa **Learn** y reproduce la parte más representativa de tu mezcla (un estribillo, o la canción entera). Cuando el tiempo analizado sea suficiente (≥ 20-30 s), apaga Learn.
+4. La curva verde es la EQ que se aplica. Ajusta:
+   - **Amount**: cuánto de la diferencia se corrige (0-100 %).
+   - **Smoothing**: suavizado de la curva en octavas (más suave = más musical).
+   - **Max boost / Max cut**: tope de corrección en dB.
+   - **Low / High limit**: banda en la que se hace el match. Los MP3 suelen estar cortados a ~16 kHz: baja *High limit* para no recortar agudos de más.
+   - **Phase**: *Linear* (sin distorsión de fase, ~23 ms de latencia que se informa al host) o *Minimum* (latencia cero).
+   - **Output**: ganancia de salida. El match en sí no cambia el nivel global.
+
+La firma de referencia y la del proyecto se guardan en el estado del proyecto, así que no hace falta volver a cargar el archivo.
+
+## Cómo funciona
+
+- `Source/Core/`: DSP en C++17 puro (sin JUCE). `SpectrumAccumulator` calcula el espectro medio (FFT 8192, Hann, 50 % solape, ignora silencios) y lo reduce a una *firma* en dB sobre una rejilla logarítmica 20 Hz-20 kHz, independiente de sample rate. `MatchFilter` resta ambas firmas, normaliza el nivel, suaviza, limita y diseña un FIR de fase lineal o mínima (cepstrum).
+- `Source/Plugin/`: shell JUCE. Un hilo en segundo plano analiza el audio entrante, carga la referencia y rediseña el filtro; el hilo de audio solo ejecuta `juce::dsp::Convolution`.
+
+## Compilar
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+ctest --test-dir build          # tests del DSP y del procesador completo
+```
+
+JUCE 8 se descarga solo. En Linux hacen falta: `libasound2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev libgl1-mesa-dev`.
+
+Para AAX: `-DAAX_SDK_PATH=/ruta/al/AAX_SDK` (el SDK es gratuito pero requiere registro en Avid, y el plugin debe firmarse con PACE para Pro Tools).
+Solo el DSP y sus tests: `-DSUNMASTER_BUILD_PLUGIN=OFF`.
+
+## Licencia
+
+JUCE es AGPLv3 / comercial: para distribuir el plugin de forma cerrada necesitas una licencia comercial de JUCE.

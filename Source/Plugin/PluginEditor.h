@@ -10,12 +10,14 @@ public:
     explicit SpectrumView (SunMasterProcessor&);
     void paint (juce::Graphics&) override;
     void mouseMove (const juce::MouseEvent&) override;
-    void mouseExit (const juce::MouseEvent&) override { hoverX = -1; }
+    void mouseExit (const juce::MouseEvent&) override { hoverX = -1; if (onHover) onHover (-1.f); }
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool dropHighlight = false;
+    void setHover (float x) { hoverX = x; }
+    std::function<void (float)> onHover; // x in this component's coordinates, -1 when the mouse leaves
 
 private:
     void timerCallback() override;
@@ -37,6 +39,28 @@ private:
     Curve liveIn {}, liveOut {};
     float liveAlpha = 0.f, liveOffset = 0.f, rangeDb = 24.f, hoverX = -1.f;
     int dragging = 0; // 1 = low limit, 2 = high limit
+};
+
+/** Dedicated EQ view: only the correction curve, on its own dB scale, sharing the frequency axis
+    (and hover cursor) with the spectrum view above it. */
+class EqView : public juce::Component, private juce::Timer
+{
+public:
+    explicit EqView (SunMasterProcessor& p) : processor (p) { startTimerHz (30); }
+    void paint (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent& e) override { hoverX = e.position.x; if (onHover) onHover (hoverX); }
+    void mouseDrag (const juce::MouseEvent& e) override { mouseMove (e); }
+    void mouseExit (const juce::MouseEvent&) override { hoverX = -1; if (onHover) onHover (-1.f); }
+    void setHover (float x) { hoverX = x; }
+    std::function<void (float)> onHover;
+
+private:
+    void timerCallback() override { repaint(); }
+    juce::Rectangle<float> plotArea() const;
+    float xOf (double hz) const;
+    double hzOf (float x) const;
+    SunMasterProcessor& processor;
+    float hoverX = -1.f;
 };
 
 /** Seven tonal-balance tiles showing what the match does to each region of the spectrum. */
@@ -118,6 +142,7 @@ private:
     SunMasterProcessor& processor;
     theme::SunLookAndFeel look;
     SpectrumView view;
+    EqView eq;
     BalanceStrip balance;
     LevelMeter meter;
     ReferenceChip chip;

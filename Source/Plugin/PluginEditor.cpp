@@ -140,6 +140,7 @@ int SpectrumView::limitAt (float x) const
 void SpectrumView::mouseMove (const juce::MouseEvent& e)
 {
     hoverX = e.position.x;
+    if (onHover) onHover (hoverX);
     setMouseCursor (limitAt (e.position.x) != 0 ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::CrosshairCursor);
 }
 
@@ -153,6 +154,7 @@ void SpectrumView::mouseDown (const juce::MouseEvent& e)
 void SpectrumView::mouseDrag (const juce::MouseEvent& e)
 {
     hoverX = e.position.x;
+    if (onHover) onHover (hoverX);
     if (dragging == 0) return;
     if (auto* p = processor.apvts.getParameter (dragging == 1 ? "lowLimit" : "highLimit"))
         p->setValueNotifyingHost (p->convertTo0to1 ((float) hzOf (e.position.x)));
@@ -282,7 +284,7 @@ void SpectrumView::paint (juce::Graphics& g)
         }
     }
 
-    juce::Graphics::ScopedSaveState clipState (g);
+    g.saveState();
     g.reduceClipRegion (r.expanded (2.0f).toNearestInt());
 
     auto curvePath = [&] (const Curve& v, float offset)
@@ -324,30 +326,6 @@ void SpectrumView::paint (juce::Graphics& g)
     if (ref.valid) refN = tilted (ref.dB, meanOf (ref.dB));
     if (src.valid) srcN = tilted (src.dB, meanOf (src.dB));
 
-    // ---- correction as filled boost / cut areas
-    if (both)
-    {
-        const float y0 = yOf (0.f);
-        for (int pass = 0; pass < 2; ++pass)
-        {
-            const bool up = pass == 0;
-            juce::Path area;
-            for (int i = 0; i < Signature::numPoints; ++i)
-            {
-                const float v = up ? juce::jmax (0.f, corr[(size_t) i]) : juce::jmin (0.f, corr[(size_t) i]);
-                const float x = xOf (Signature::freqAt (i)), y = yOf (v);
-                i == 0 ? area.startNewSubPath (x, y) : area.lineTo (x, y);
-            }
-            area.lineTo (xOf (Signature::maxHz), y0);
-            area.lineTo (xOf (Signature::minHz), y0);
-            area.closeSubPath();
-            const Colour c = up ? theme::boost : theme::cut;
-            const float reach = 9.0f; // dB at which the fill reaches full strength
-            g.setGradientFill (juce::ColourGradient (c.withAlpha (up ? 0.80f : 0.12f), 0, up ? yOf (reach) : y0, c.withAlpha (up ? 0.12f : 0.80f), 0, up ? y0 : yOf (-reach), false));
-            g.fillPath (area);
-        }
-    }
-
     // ---- long-term curves
     if (src.valid) glowLine (curvePath (srcN, 0.f), theme::project, 2.0f);
     if (ref.valid) glowLine (curvePath (refN, 0.f), theme::reference, 2.0f);
@@ -361,9 +339,6 @@ void SpectrumView::paint (juce::Graphics& g)
         juce::PathStrokeType (1.4f).createDashedStroke (dashed, curvePath (pred, 0.f), dashes, 2);
         g.setColour (juce::Colours::white.withAlpha (0.85f));
         g.fillPath (dashed);
-
-        g.setColour (theme::text);
-        g.strokePath (curvePath (corr, 0.f), juce::PathStrokeType (2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
     g.restoreState();
 
@@ -385,8 +360,7 @@ void SpectrumView::paint (juce::Graphics& g)
         item (theme::project.withAlpha (0.7f), "Live input", false);
         item (theme::project, "Your project", false);
         item (theme::reference, "Reference", false);
-        item (theme::text, "EQ applied", false);
-        item (juce::Colours::white, "Result", true);
+        item (juce::Colours::white, "Result after EQ", true);
     }
 
     // ---- hover read-out
@@ -425,7 +399,8 @@ void SpectrumView::paint (juce::Graphics& g)
     {
         double before = 0, after = 0;
         matchScores (ref, src, corr, lowHz, highHz, before, after);
-        paintScore (g, Rectangle<float> (92.0f, 108.0f).withRightX (r.getRight() - 14.0f).withY (r.getY() + 32.0f), before, after);
+        if (const float sh = juce::jmin (108.0f, r.getHeight() - 40.0f); sh > 60.0f)
+            paintScore (g, Rectangle<float> (sh * 0.85f, sh).withRightX (r.getRight() - 14.0f).withY (r.getY() + 32.0f), before, after);
     }
     if (! ref.valid)
         paintEmptyState (g, r);
@@ -454,6 +429,197 @@ void SpectrumView::paint (juce::Graphics& g)
         g.setFont (font (22.0f, juce::Font::bold));
         g.drawText ("Drop to use as reference", full, Justification::centred);
     }
+    g.setColour (theme::stroke);
+    g.drawRoundedRectangle (full.reduced (0.5f), 12.0f, 1.0f);
+}
+
+//==============================================================================
+// EqView
+//==============================================================================
+Rectangle<float> EqView::plotArea() const
+{
+    return getLocalBounds().toFloat().withTrimmedLeft (40).withTrimmedRight (14).withTrimmedTop (30).withTrimmedBottom (22);
+}
+
+float EqView::xOf (double hz) const
+{
+    const auto r = plotArea();
+    return r.getX() + r.getWidth() * (float) (std::log2 (juce::jmax (1.0, hz) / Signature::minHz) / std::log2 ((double) Signature::maxHz / Signature::minHz));
+}
+
+double EqView::hzOf (float x) const
+{
+    const auto r = plotArea();
+    return Signature::minHz * std::pow ((double) Signature::maxHz / Signature::minHz, juce::jlimit (0.0, 1.0, (double) ((x - r.getX()) / r.getWidth())));
+}
+
+void EqView::paint (juce::Graphics& g)
+{
+    const auto full = getLocalBounds().toFloat();
+    g.setGradientFill (juce::ColourGradient (theme::panelHi.darker (0.15f), 0, 0, theme::panel.darker (0.4f), 0, full.getBottom(), false));
+    g.fillRoundedRectangle (full, 12.0f);
+
+    auto& ap = processor.apvts;
+    const double lowHz = *ap.getRawParameterValue ("lowLimit"), highHz = *ap.getRawParameterValue ("highLimit");
+    const float maxBoost = *ap.getRawParameterValue ("maxBoost"), maxCut = *ap.getRawParameterValue ("maxCut");
+    const bool on = *ap.getRawParameterValue ("matchOn") > 0.5f;
+    const bool ready = processor.getReference().valid && processor.getSource().valid;
+    const Curve corr = processor.getCorrection();
+
+    const auto r = plotArea();
+    // scale follows the limits (not the data) so the picture does not jump around while learning
+    const float range = juce::jlimit (6.0f, 18.0f, std::ceil (juce::jmax (maxBoost, maxCut) / 3.0f) * 3.0f);
+    auto yOf = [&] (float db) { return r.getCentreY() - juce::jlimit (-range * 1.15f, range * 1.15f, db) * r.getHeight() * 0.5f / range; };
+
+    // title and peak read-outs
+    g.setFont (font (11.0f, juce::Font::bold));
+    g.setColour (theme::textDim);
+    g.drawText ("EQ CURVE", (int) full.getX() + 16, 8, 90, 16, Justification::centredLeft);
+    if (ready)
+    {
+        int iMax = 0, iMin = 0;
+        for (int i = 0; i < Signature::numPoints; ++i)
+        {
+            if (corr[(size_t) i] > corr[(size_t) iMax]) iMax = i;
+            if (corr[(size_t) i] < corr[(size_t) iMin]) iMin = i;
+        }
+        float x = full.getX() + 100.0f;
+        auto chip = [&] (Colour c, const String& label)
+        {
+            g.setColour (c);
+            g.fillEllipse (x, 12.0f, 8, 8);
+            g.setColour (theme::text);
+            g.setFont (font (12.0f));
+            const int w = juce::GlyphArrangement::getStringWidthInt (font (12.0f), label) + 4;
+            g.drawText (label, (int) x + 13, 8, w, 16, Justification::centredLeft);
+            x += 13.0f + (float) w + 18.0f;
+        };
+        if (corr[(size_t) iMax] > 0.3f) chip (theme::boost, "Max boost " + fmtDb (corr[(size_t) iMax]) + " dB @ " + fmtFreq (Signature::freqAt (iMax)));
+        if (corr[(size_t) iMin] < -0.3f) chip (theme::cut, "Max cut " + fmtDb (corr[(size_t) iMin]) + " dB @ " + fmtFreq (Signature::freqAt (iMin)));
+    }
+
+    // grid
+    g.setFont (font (10.5f));
+    for (float f : { 30.f, 50.f, 100.f, 200.f, 300.f, 500.f, 1000.f, 2000.f, 3000.f, 5000.f, 10000.f, 20000.f })
+    {
+        const bool major = f == 100.f || f == 1000.f || f == 10000.f;
+        g.setColour (juce::Colours::white.withAlpha (major ? 0.11f : 0.05f));
+        g.drawVerticalLine ((int) xOf (f), r.getY(), r.getBottom());
+        if (major || f == 50.f || f == 500.f || f == 5000.f || f == 20000.f)
+        {
+            g.setColour (theme::textDim);
+            g.drawText (f >= 1000 ? juce::String (juce::roundToInt (f / 1000)) + "k" : juce::String ((int) f), (int) xOf (f) - 20, (int) r.getBottom() + 4, 40, 14, Justification::centred);
+        }
+    }
+    const float step = range > 12.0f ? 6.0f : 3.0f;
+    for (float db = -range; db <= range + 0.01f; db += step)
+    {
+        g.setColour (juce::Colours::white.withAlpha (db == 0.f ? 0.28f : 0.06f));
+        g.drawHorizontalLine ((int) yOf (db), r.getX(), r.getRight());
+        g.setColour (theme::textDim);
+        g.setFont (font (10.5f));
+        g.drawText ((db > 0 ? "+" : "") + juce::String (juce::roundToInt (db)), 4, (int) yOf (db) - 7, 32, 14, Justification::right);
+    }
+
+    // limits (max boost / max cut guides) and matching range
+    {
+        const float dashes[] { 4.0f, 4.0f };
+        g.setColour (theme::boost.withAlpha (0.45f));
+        g.drawDashedLine ({ r.getX(), yOf (maxBoost), r.getRight(), yOf (maxBoost) }, dashes, 2, 1.0f);
+        g.setColour (theme::cut.withAlpha (0.45f));
+        g.drawDashedLine ({ r.getX(), yOf (-maxCut), r.getRight(), yOf (-maxCut) }, dashes, 2, 1.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.38f));
+        g.fillRect (r.withRight (xOf (lowHz)));
+        g.fillRect (r.withLeft (xOf (highHz)));
+        g.setColour (theme::sun.withAlpha (0.6f));
+        g.drawDashedLine ({ xOf (lowHz), r.getY(), xOf (lowHz), r.getBottom() }, dashes, 2, 1.0f);
+        g.drawDashedLine ({ xOf (highHz), r.getY(), xOf (highHz), r.getBottom() }, dashes, 2, 1.0f);
+    }
+
+    g.saveState();
+    g.reduceClipRegion (r.expanded (2.0f).toNearestInt());
+    const float dim = on ? 1.0f : 0.3f;
+
+    auto point = [&] (int i, float v) { return juce::Point<float> (xOf (Signature::freqAt (i)), yOf (v)); };
+    if (ready)
+    {
+        const float y0 = yOf (0.f);
+        for (int pass = 0; pass < 2; ++pass)
+        {
+            const bool up = pass == 0;
+            juce::Path area;
+            for (int i = 0; i < Signature::numPoints; ++i)
+            {
+                const float v = up ? juce::jmax (0.f, corr[(size_t) i]) : juce::jmin (0.f, corr[(size_t) i]);
+                const auto p = point (i, v);
+                i == 0 ? area.startNewSubPath (p) : area.lineTo (p);
+            }
+            area.lineTo (xOf (Signature::maxHz), y0);
+            area.lineTo (xOf (Signature::minHz), y0);
+            area.closeSubPath();
+            const Colour c = up ? theme::boost : theme::cut;
+            const float reach = range * 0.75f;
+            g.setGradientFill (juce::ColourGradient (c.withAlpha ((up ? 0.85f : 0.12f) * dim), 0, up ? yOf (reach) : y0, c.withAlpha ((up ? 0.12f : 0.85f) * dim), 0, up ? y0 : yOf (-reach), false));
+            g.fillPath (area);
+        }
+    }
+
+    juce::Path line;
+    for (int i = 0; i < Signature::numPoints; ++i)
+    {
+        const auto p = point (i, ready ? corr[(size_t) i] : 0.f);
+        i == 0 ? line.startNewSubPath (p) : line.lineTo (p);
+    }
+    g.setColour (theme::text.withAlpha (0.14f * dim));
+    g.strokePath (line, juce::PathStrokeType (9.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour (theme::text.withAlpha (ready ? dim : 0.35f));
+    g.strokePath (line, juce::PathStrokeType (2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.restoreState();
+
+    if (! ready)
+    {
+        g.setColour (theme::textDim);
+        g.setFont (font (13.0f));
+        g.drawText ("The EQ curve appears once a reference is loaded and your project has been learned",
+                    r.withTrimmedTop (r.getHeight() * 0.5f - 24).withHeight (22), Justification::centred);
+    }
+    else if (! on)
+    {
+        auto tag = Rectangle<float> (150.0f, 24.0f).withCentre (r.getCentre());
+        g.setColour (theme::bg.withAlpha (0.8f));
+        g.fillRoundedRectangle (tag, 12.0f);
+        g.setColour (theme::sun);
+        g.setFont (font (12.0f, juce::Font::bold));
+        g.drawText ("MATCH BYPASSED", tag, Justification::centred);
+    }
+
+    // hover: cursor line, dot on the curve and read-out
+    if (ready && hoverX >= r.getX() && hoverX <= r.getRight())
+    {
+        const double hz = hzOf (hoverX);
+        const float v = (float) Signature::interpolate (corr, hz);
+        const float y = yOf (v);
+        g.setColour (juce::Colours::white.withAlpha (0.35f));
+        g.drawVerticalLine ((int) hoverX, r.getY(), r.getBottom());
+        const Colour c = v >= 0 ? theme::boost : theme::cut;
+        g.setColour (c.withAlpha (0.35f));
+        g.fillEllipse (hoverX - 8, y - 8, 16, 16);
+        g.setColour (c);
+        g.fillEllipse (hoverX - 4.5f, y - 4.5f, 9, 9);
+
+        const String t = fmtFreq (hz) + "   " + fmtDb (v) + " dB";
+        const float w = (float) juce::GlyphArrangement::getStringWidthInt (font (12.5f, juce::Font::bold), t) + 18.0f;
+        auto box = Rectangle<float> (w, 22.0f).withPosition (hoverX + 12.0f, juce::jlimit (r.getY(), r.getBottom() - 22.0f, y - 30.0f));
+        if (box.getRight() > r.getRight()) box.setX (hoverX - 12.0f - w);
+        g.setColour (theme::bg.withAlpha (0.92f));
+        g.fillRoundedRectangle (box, 7.0f);
+        g.setColour (theme::stroke);
+        g.drawRoundedRectangle (box, 7.0f, 1.0f);
+        g.setColour (theme::text);
+        g.setFont (font (12.5f, juce::Font::bold));
+        g.drawText (t, box, Justification::centred);
+    }
+
     g.setColour (theme::stroke);
     g.drawRoundedRectangle (full.reduced (0.5f), 12.0f, 1.0f);
 }
@@ -652,16 +818,18 @@ void LearnButton::paintButton (juce::Graphics& g, bool hover, bool)
 // Editor
 //==============================================================================
 SunMasterEditor::SunMasterEditor (SunMasterProcessor& p)
-    : AudioProcessorEditor (&p), processor (p), view (p), balance (p), meter (p), chip (p), learnButton (p)
+    : AudioProcessorEditor (&p), processor (p), view (p), eq (p), balance (p), meter (p), chip (p), learnButton (p)
 {
     setLookAndFeel (&look);
     setResizable (true, true);
-    setResizeLimits (860, 600, 1800, 1200);
-    setSize (1040, 700);
+    setResizeLimits (860, 690, 1800, 1300);
+    setSize (1040, 790);
 
-    for (auto* c : std::initializer_list<juce::Component*> { &view, &balance, &meter, &chip, &learnButton, &resetButton, &matchButton, &phaseBox })
+    for (auto* c : std::initializer_list<juce::Component*> { &view, &eq, &balance, &meter, &chip, &learnButton, &resetButton, &matchButton, &phaseBox })
         addAndMakeVisible (c);
 
+    view.onHover = [this] (float x) { eq.setHover (x); };
+    eq.onHover = [this] (float x) { view.setHover (x); };
     chip.onChoose = [this] { chooseReference(); };
     resetButton.setTooltip ("Forget the analysed project spectrum");
     resetButton.onClick = [this] { processor.clearSource(); };
@@ -791,6 +959,8 @@ void SunMasterEditor::resized()
     r.removeFromBottom (10);
     meter.setBounds (r.removeFromRight (62));
     r.removeFromRight (10);
+    eq.setBounds (r.removeFromBottom (juce::jlimit (150, 230, juce::roundToInt ((float) r.getHeight() * 0.36f))));
+    r.removeFromBottom (10);
     view.setBounds (r);
 
     const int gap = 10, avail = controls.getWidth() - 2 * gap;

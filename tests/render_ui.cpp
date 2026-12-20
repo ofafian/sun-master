@@ -58,7 +58,7 @@ int main (int argc, char** argv)
     SunMasterProcessor p;
     p.prepareToPlay (sr, 512);
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
-    ed->setSize (1040, 700);
+    ed->setSize (1040, 790);
     pump (200);
     save (*ed, outDir.getChildFile ("ui_1_empty.png"));
 
@@ -87,7 +87,7 @@ int main (int argc, char** argv)
     for (int s = 0; s < 6; ++s) { feed (p, proj, (size_t) s * 20000, 20000); pump (60); }
     save (*ed, outDir.getChildFile ("ui_3_matched.png"));
 
-    ed->setSize (860, 600);
+    ed->setSize (860, 690);
     pump (200);
     for (int s = 0; s < 3; ++s) { feed (p, proj, (size_t) s * 20000, 20000); pump (60); }
     save (*ed, outDir.getChildFile ("ui_4_small.png"));

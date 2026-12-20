@@ -47,6 +47,7 @@ if(SUNMASTER_BUILD_PLUGIN)
         PLUGIN_CODE Smat
         FORMATS ${FORMATS}
         PRODUCT_NAME "SunMaster Match"
+        ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icon.png"
         IS_SYNTH FALSE
         NEEDS_MIDI_INPUT FALSE
         NEEDS_MIDI_OUTPUT FALSE

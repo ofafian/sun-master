@@ -16,6 +16,60 @@ const juce::Colour boost     { 0xff5eead4 };   // mint
 const juce::Colour cut       { 0xfffb7185 };   // rose
 const juce::Colour sun       { 0xffffc857 };
 
+/** The SunMaster Match logo: a retro striped sun (same family as Sunloop) over two spectrum curves,
+    the reference (amber) and the project (cyan), converging. Drawn in code so the app header, the
+    icon files and the web page all come from one source. */
+inline void drawLogo (juce::Graphics& g, juce::Rectangle<float> r)
+{
+    using juce::Colour;
+    const float s = r.getWidth();
+    auto P = [&] (float x, float y) { return juce::Point<float> (r.getX() + x * s, r.getY() + y * s); };
+    const Colour top (0xff1f1d44), bottom (0xff0b0b1f);
+    auto bgAt = [&] (float y) { return top.interpolatedWith (bottom, juce::jlimit (0.0f, 1.0f, (y - r.getY()) / s)); };
+
+    g.setGradientFill (juce::ColourGradient (top, r.getX(), r.getY(), bottom, r.getX(), r.getBottom(), false));
+    g.fillRoundedRectangle (r, s * 0.225f);
+
+    // sun
+    const auto c = P (0.5f, 0.42f);
+    const float R = 0.27f * s;
+    {
+        juce::ColourGradient sun (Colour (0xffffd54f), c.x, c.y - R, Colour (0xffff4f7b), c.x, c.y + R, false);
+        sun.addColour (0.5, Colour (0xffff8a3d));
+        g.setGradientFill (sun);
+        g.fillEllipse (c.x - R, c.y - R, R * 2, R * 2);
+        // retro stripes cut out of the lower half
+        const float offs[] { 0.12f, 0.40f, 0.66f }, thick[] { 0.07f, 0.10f, 0.14f };
+        for (int i = 0; i < 3; ++i)
+        {
+            const float y = c.y + R * offs[i], h = R * thick[i];
+            g.setColour (bgAt (y + h * 0.5f));
+            g.fillRect (c.x - R - 1.0f, y, R * 2 + 2.0f, h);
+        }
+    }
+
+    // two spectra converging into one
+    auto curve = [&] (bool cyan)
+    {
+        juce::Path p;
+        for (int i = 0; i <= 48; ++i)
+        {
+            const float t = (float) i / 48.0f;
+            const float x = 0.16f + 0.68f * t;
+            float y = 0.815f + 0.032f * std::sin (juce::MathConstants<float>::twoPi * t * 1.5f);
+            if (cyan) y += 0.045f * (1.0f - t) * std::cos (juce::MathConstants<float>::twoPi * t * 1.2f + 0.3f);
+            const auto pt = P (x, y);
+            i == 0 ? p.startNewSubPath (pt) : p.lineTo (pt);
+        }
+        return p;
+    };
+    const juce::PathStrokeType stroke (0.03f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    g.setColour (Colour (0xff4fd6ee));
+    g.strokePath (curve (true), stroke);
+    g.setColour (Colour (0xffffb347));
+    g.strokePath (curve (false), stroke);
+}
+
 /** Custom look: glowing rotary knobs, pill switches, flat dark buttons / combo box. */
 class SunLookAndFeel : public juce::LookAndFeel_V4
 {

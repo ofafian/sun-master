@@ -315,7 +315,7 @@ function setLang(l){
   try{localStorage.setItem('sunmaster-web-lang',l)}catch(e){}
 }
 document.querySelectorAll('.lang button').forEach(b=>b.addEventListener('click',()=>setLang(b.dataset.lang)));
-let L='en';try{L=localStorage.getItem('sunmaster-web-lang')||(navigator.language||'en').slice(0,2)}catch(e){}
+let L='en';try{L=localStorage.getItem('sunmaster-web-lang')||'en'}catch(e){}
 if(!D[L])L='en';if(L!=='en')setLang(L);
 </script>
 </body>

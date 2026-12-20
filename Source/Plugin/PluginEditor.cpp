@@ -1106,22 +1106,13 @@ void SunMasterEditor::paint (juce::Graphics& g)
     g.setGradientFill (juce::ColourGradient (theme::bg.brighter (0.05f), 0, 0, theme::bg, 0, (float) getHeight(), false));
     g.fillAll();
 
-    // sun logo
-    const juce::Point<float> c (38.0f, 34.0f);
-    g.setGradientFill (juce::ColourGradient (theme::sun, c.x - 10, c.y - 10, Colour (0xffff7a45), c.x + 10, c.y + 10, false));
-    g.fillEllipse (c.x - 10, c.y - 10, 20, 20);
-    g.setColour (theme::sun);
-    for (int i = 0; i < 8; ++i)
-    {
-        const float a = (float) i * juce::MathConstants<float>::pi / 4.0f;
-        g.drawLine (c.x + std::cos (a) * 14.0f, c.y + std::sin (a) * 14.0f, c.x + std::cos (a) * 19.0f, c.y + std::sin (a) * 19.0f, 2.0f);
-    }
+    theme::drawLogo (g, Rectangle<float> (14.0f, 10.0f, 46.0f, 46.0f));
     g.setColour (theme::text);
     g.setFont (font (20.0f, juce::Font::bold));
-    g.drawText ("SunMaster", 66, 14, 140, 24, Justification::left);
+    g.drawText ("SunMaster", 70, 14, 140, 24, Justification::left);
     g.setColour (theme::sun);
     g.setFont (font (11.0f, juce::Font::bold));
-    g.drawText ("M A T C H", 67, 36, 140, 14, Justification::left);
+    g.drawText ("M A T C H", 71, 36, 140, 14, Justification::left);
 
     drawGroup (g, groupMatch, "MATCH");
     drawGroup (g, groupLimits, "LIMITS");

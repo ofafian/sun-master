@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Renders the editor to PNG files (headless) so the UI can be inspected: render_ui <outdir> [scale]
 #include "../Source/Plugin/PluginProcessor.h"
+#include "../Source/Plugin/Theme.h"
 #include <random>
 
 using namespace sunmaster;
@@ -59,6 +60,17 @@ int main (int argc, char** argv)
     if (argc > 2) gScale = (float) std::atof (argv[2]); // e.g. 2 for retina screenshots
     const double sr = 44100;
 
+    {
+        // the logo, for icon files: 1024 px, transparent corners
+        juce::Image logo (juce::Image::ARGB, 1024, 1024, true);
+        juce::Graphics lg (logo);
+        theme::drawLogo (lg, logo.getBounds().toFloat());
+        auto f = outDir.getChildFile ("logo_1024.png");
+        f.deleteFile();
+        juce::FileOutputStream out (f);
+        juce::PNGImageFormat().writeImageToStream (logo, out);
+    }
+
     SunMasterProcessor p;
     p.prepareToPlay (sr, 512);
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
@@ -68,7 +80,7 @@ int main (int argc, char** argv)
 
     // reference file
     const auto ref = music ((int) sr * 6, 5, true);
-    auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sm_ui_ref.wav");
+    auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Reference master.wav");
     file.deleteFile();
     {
         juce::WavAudioFormat wav;
@@ -84,7 +96,7 @@ int main (int argc, char** argv)
     // learn the project, then keep playing so the live analyser is active
     const auto proj = music ((int) sr * 8, 9, false);
     p.apvts.getParameter ("learn")->setValueNotifyingHost (1.0f);
-    for (int s = 0; s < 4; ++s) { feed (p, proj, (size_t) s * (size_t) sr, (size_t) sr); pump (120); }
+    for (int s = 0; s < 26; ++s) { feed (p, proj, (size_t) (s % 6) * (size_t) sr, (size_t) sr); pump (40); } // ~25 s of music
     pump (800);
     p.apvts.getParameter ("learn")->setValueNotifyingHost (0.0f);
     pump (1500);

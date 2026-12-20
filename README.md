@@ -1,82 +1,138 @@
-# SunMaster Match
+<p align="center"><img src="docs/img/icon.png" width="140" alt="SunMaster Match"></p>
+<p align="center"><b>English</b> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a></p>
 
-Plugin de masterización tipo **Match EQ**: le das una pista de referencia (WAV, AIFF, FLAC, OGG, **MP3**; AAC/M4A en macOS y Windows) y adapta la firma espectral de tu proyecto a la de esa referencia.
+<h1 align="center">SunMaster Match</h1>
+<p align="center"><b>Reference-matching mastering plugin</b><br>
+Pick a reference track and shape your mix to the same frequency signature.</p>
 
-Formatos: **VST3** (Windows / macOS / Linux), **AU** (macOS), **AAX** (Pro Tools, requiere el SDK de Avid) y **Standalone**.
+<p align="center">
+<a href="https://github.com/ofafian/sun-master/releases/latest"><b>⬇ Download: Windows, Mac and Linux</b></a> ·
+<a href="https://github.com/ofafian/sun-master/releases">All versions</a>
+</p>
 
-![SunMaster Match](docs/ui-matched.png)
+![SunMaster Match](docs/img/01-overview.png)
 
-## Interfaz
+## What is it
 
-- **Pantalla principal** (escala logarítmica, con compensación de pendiente de +4,5 dB/oct): espectro en vivo de la entrada, curva media de tu proyecto (cian) y de la referencia (naranja), la EQ aplicada rellena en verde (refuerzo) y rosa (recorte), y una línea punteada con el resultado previsto.
-- **Panel EQ separado**: debajo del espectro, con la misma escala de frecuencias, muestra solo la curva de corrección en su propia escala de dB (verde = refuerzo, rosa = recorte), las guías de *Max boost / Max cut*, el pico de refuerzo y de recorte, y un cursor sincronizado con el espectro.
-- **EQ editable**: encima del match automático puedes añadir hasta 8 bandas manuales. *Doble clic* en el panel EQ añade una banda, *arrastrar* la mueve (frecuencia y ganancia, ±12 dB), la *rueda* sobre una banda cambia su anchura y *doble clic* sobre ella la borra. **Clear edits** las quita todas. La línea punteada gris muestra el match automático sin tus bandas. Las bandas se guardan con el proyecto y también funcionan sin referencia, como una EQ normal.
-- **Indicador MATCH %**: parecido de forma espectral antes y después de la corrección.
-- **Tonos por zonas**: Sub, Bass, Low mid, Mid, High mid, Presence y Air, con los dB que cambia cada una.
-- **Interacción**: arrastra un archivo de audio sobre la ventana para cargar la referencia; arrastra las líneas amarillas para cambiar los límites de frecuencia; pasa el ratón por la gráfica para leer valores; la rueda cambia la escala vertical (±12/24/36 dB); interruptor **MATCH** para comparar con/sin procesar (A/B); medidores de entrada y salida; ventana redimensionable.
+SunMaster Match is a mastering plugin (VST3, AU and standalone app) for Windows, Mac and Linux. It measures the average spectrum of a track you like, listens to your mix, and builds the EQ that closes the gap between them.
 
-## Uso
+- **Reference matching**: load an MP3, WAV, FLAC, OGG or AIFF (M4A/AAC on Mac and Windows) and get its frequency balance.
+- **Learn your mix**: press Learn, play the loudest part of your song, and the plugin captures its spectrum.
+- **See it before you hear it**: live spectrum, your project, the reference, the predicted result and a **match score**.
+- **Tonal balance**: seven zones from Sub to Air show how many dB each one moves.
+- **Linear or minimum phase**: linear phase keeps your stereo image untouched (latency is reported to your DAW); minimum phase adds none.
+- **Your own bands**: add up to eight bell bands on top of the automatic match, right on the curve.
+- **Safe limits**: choose how much to correct, cap boost and cut, and set the frequency range. Matching never changes the overall level.
+- **A/B in one click**: the MATCH switch bypasses everything while keeping latency constant.
+- Everything is saved with your project: the reference signature, the learned spectrum and your bands.
 
-1. Pon el plugin en el bus master, al final de la cadena.
-2. **Load reference...** → elige el MP3/WAV de la canción cuyo sonido quieres.
-3. Pulsa **Learn** y reproduce la parte más representativa de tu mezcla (un estribillo, o la canción entera). Cuando el tiempo analizado sea suficiente (≥ 20-30 s), apaga Learn.
-4. La curva verde es la EQ que se aplica. Ajusta:
-   - **Amount**: cuánto de la diferencia se corrige (0-100 %).
-   - **Smoothing**: suavizado de la curva en octavas (más suave = más musical).
-   - **Max boost / Max cut**: tope de corrección en dB.
-   - **Low / High limit**: banda en la que se hace el match. Los MP3 suelen estar cortados a ~16 kHz: baja *High limit* para no recortar agudos de más.
-   - **Phase**: *Linear* (sin distorsión de fase, ~46 ms de latencia a 44,1 kHz, que se informa al host) o *Minimum* (latencia cero).
-   - **Output**: ganancia de salida. El match en sí no cambia el nivel global.
+## Install
 
-La firma de referencia y la del proyecto se guardan en el estado del proyecto, así que no hace falta volver a cargar el archivo.
+Download the latest version from the **[Releases](https://github.com/ofafian/sun-master/releases/latest)** page (no GitHub account needed):
 
-## Cómo funciona
+| System | File | How to install |
+|---|---|---|
+| **Windows** | `SunMaster-Match-…-windows-x64.zip` | Copy the `SunMaster Match.vst3` folder to `C:\Program Files\Common Files\VST3`, then rescan plugins in your DAW. The standalone app is `SunMaster Match.exe`. |
+| **Mac** | `SunMaster-Match-…-macos-universal.dmg` | Drag the `.vst3` to `/Library/Audio/Plug-Ins/VST3` and the `.component` to `/Library/Audio/Plug-Ins/Components`. The first time: right-click → **Open** (the build is not yet notarised by Apple). |
+| **Linux** | `SunMaster-Match-…-linux-x64.zip` | Copy `SunMaster Match.vst3` to `~/.vst3`, then rescan plugins in your DAW. The standalone app needs ALSA or JACK. |
 
-- `Source/Core/`: DSP en C++17 puro (sin JUCE). `SpectrumAccumulator` calcula el espectro medio (FFT 8192, Hann, 50 % solape, ignora silencios) y lo reduce a una *firma* en dB sobre una rejilla logarítmica 20 Hz-20 kHz, independiente de sample rate. `MatchFilter` resta ambas firmas, normaliza el nivel, suaviza, limita y diseña un FIR de fase lineal o mínima (cepstrum).
-- `Source/Plugin/`: shell JUCE. Un hilo en segundo plano analiza el audio entrante, carga la referencia y rediseña el filtro; el hilo de audio solo ejecuta `juce::dsp::Convolution`.
+Each download also contains an `INSTALL.txt`. AAX for Pro Tools is not included: build it from source with the Avid SDK (see below).
 
-## Compilar
+## Getting started
+
+### 1. Load a reference
+Drag any audio file onto the window, or click the **REFERENCE** box. The plugin analyses it in a few seconds.
+
+![Drop a reference](docs/img/02-drop-reference.png)
+
+### 2. Learn your mix
+Put the plugin on the master bus and press **Learn**. Play the loudest, most representative part of your song: 20 to 30 seconds is plenty. The bar under the button fills as the analysis grows. Press **Reset** to start over.
+
+![Reference loaded, waiting for Learn](docs/img/03-reference-loaded.png)
+
+### 3. Read the result
+- **Cyan** is your project, **amber** is the reference and the **dashed line** is where your mix ends up after the EQ. The **match score** shows how close the shapes are, before and after.
+- Hover the graph to read the frequency and the level of each curve. The mouse wheel changes the vertical scale.
+- Seven tiles show the correction by zone:
+
+![Tonal balance](docs/img/06-balance.png)
+
+### 4. Tune the match
+
+![Controls](docs/img/07-controls.png)
+
+| Control | What it does |
+|---|---|
+| **Amount** | How much of the difference is corrected, 0–100 %. |
+| **Smoothing** | Smooths the correction curve, from 0.05 to 1 octave. Smoother sounds more musical. |
+| **Max boost / Max cut** | Caps the correction, 0–18 dB each. The dashed guides in the EQ panel show the caps. |
+| **Low / High limit** | Frequency range where matching happens. Drag the amber lines on the spectrum, or turn the knobs. MP3 references are often low-passed near 16 kHz: lower the High limit. |
+| **Gain** | Output gain, ±12 dB. |
+| **Phase** | **Linear**: no phase distortion, about 46 ms latency at 44.1 kHz, reported to the host. **Minimum**: zero latency. |
+| **MATCH** | Switch the whole plugin on and off to compare. |
+
+### 5. Add your own bands
+The **EQ CURVE** panel shows only the correction, on its own dB scale and aligned with the spectrum above. Edit it:
+
+- **Double-click** an empty spot: adds a bell band (up to eight).
+- **Drag** a band: moves it in frequency and gain (±12 dB).
+- **Mouse wheel** over a band: makes it wider or narrower.
+- **Double-click** a band: removes it. **Clear edits** removes them all.
+
+The grey dotted line is the automatic match without your bands.
+
+![Manual bands](docs/img/04-manual-bands.png)
+
+The window is resizable:
+
+![Small window](docs/img/05-small-window.png)
+
+## FAQ
+
+**I loaded a reference and nothing changes.** The plugin needs both sides: a reference and your project. Press **Learn** and play your song. Check that **MATCH** is on.
+
+**The highs sound dull after matching an MP3.** MP3 files are often cut near 16 kHz, so the plugin tries to cut yours too. Lower **High limit** to about 15 kHz.
+
+**Does it change the loudness?** No: the correction is level-normalised. Use **Gain** if you want to compensate.
+
+**Why does my DAW report latency?** Linear phase needs it (2048 samples). Switch **Phase** to Minimum for zero latency.
+
+**Mac says the plugin cannot be opened.** The build is not notarised yet. Right-click the app and choose **Open**, or run `xattr -dr com.apple.quarantine` on the plugin files.
+
+**Does it work with AAX (Pro Tools)?** Not in the downloads. You can build it from source with the Avid AAX SDK and `-DAAX_SDK_PATH=…`; check the SDK terms and sign with PACE.
+
+## Build from source
+
+You need CMake 3.22 or later and a C++17 compiler. JUCE 8 is downloaded automatically.
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
-ctest --test-dir build          # tests del DSP y del procesador completo
+ctest --test-dir build     # DSP tests and a full-plugin integration test
 ```
 
-JUCE 8 se descarga solo. En Linux hacen falta: `libasound2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev libgl1-mesa-dev`.
+On Linux install: `libasound2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev libgl1-mesa-dev`.
 
-Para AAX: `-DAAX_SDK_PATH=/ruta/al/AAX_SDK` (el SDK es gratuito pero requiere registro en Avid, y el plugin debe firmarse con PACE para Pro Tools).
-Solo el DSP y sus tests: `-DSUNMASTER_BUILD_PLUGIN=OFF`.
+- Only the DSP and its tests: `-DSUNMASTER_BUILD_PLUGIN=OFF`.
+- AAX: `-DAAX_SDK_PATH=/path/to/AAX_SDK`.
+- Screenshots without a DAW: `build/sunmaster_render_ui_artefacts/Release/sunmaster_render_ui <folder> [scale]`.
 
-Para ver el interfaz sin DAW: `build/sunmaster_render_ui_artefacts/Release/sunmaster_render_ui <carpeta>` genera PNG del editor en varios estados.
+The DSP lives in `Source/Core` and does not depend on JUCE; the plugin shell and interface are in `Source/Plugin`.
 
-## Licencia
+## Releases and website
 
-SunMaster Match es **software libre bajo la licencia GNU AGPL v3 o posterior** (ver `LICENSE` y `NOTICE`). Puedes usarlo, estudiarlo, modificarlo y redistribuirlo gratis. Si distribuyes una versión modificada, debes ofrecer su código fuente bajo la misma licencia.
-
-Está construido con [JUCE](https://juce.com), que se usa aquí bajo su licencia AGPLv3; por eso el plugin entero es AGPLv3. No se puede distribuir una versión cerrada sin una licencia comercial de JUCE. AAX requiere además el SDK de Avid, cuyas condiciones debes revisar antes de distribuir un binario, y firma con PACE para Pro Tools: por eso AAX no se incluye en las descargas.
-
-## Publicar una versión y la página web
-
-`site/index.html` es la página de marketing (inglés, francés y español, mismo estilo que Sunloop). Se publica sola con cada versión:
+`site/` is the product page (English by default, also Français and Español). Pushing a tag publishes everything:
 
 ```bash
 git tag v1.0.0 && git push origin v1.0.0
 ```
 
-El workflow `.github/workflows/release.yml` entonces:
+GitHub Actions then builds and tests on Windows, macOS (universal) and Linux, packages the downloads (`packaging/package.sh`), creates the GitHub Release and deploys the page to Netlify with that version's links. Changes to `site/` on `main` redeploy the page without a release (`.github/workflows/site.yml`); `scripts/build-site.sh` builds `dist-site/` and `sunmaster-site.zip` locally, ready to drag onto Netlify.
 
-1. compila y pasa los tests en Windows, macOS (universal) y Linux, con la versión de la etiqueta;
-2. empaqueta `SunMaster-Match-<versión>-windows-x64.zip`, `-macos-universal.dmg` y `-linux-x64.zip` (`packaging/package.sh`);
-3. crea la *release* de GitHub con esos archivos y las notas generadas;
-4. sustituye `{{VERSION}}`, `{{TAG}}` y `{{REPO}}` en la página y la despliega en Netlify (`netlify-cli deploy --prod`), con los enlaces de descarga de esa versión.
+One-time setup: create a Netlify site and add the repository secrets `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID`. Without them the deploy step is skipped.
 
-Los pull requests que tocan `site/`, `packaging/` o el workflow hacen el mismo proceso como ensayo, sin publicar nada.
+## License
 
-**Requisitos una sola vez**
+SunMaster Match is free software under the **GNU AGPL v3 or later** (see `LICENSE` and `NOTICE`). You can use, study, modify and redistribute it for free. If you distribute a modified version, you must offer its source code under the same license.
 
-1. En Netlify, crea un sitio (por ejemplo *Add new site → Deploy manually* con cualquier carpeta) y copia su *Site ID* (*Site configuration → Site details*).
-2. Crea un token personal (*User settings → Applications → Personal access tokens*).
-3. En GitHub, *Settings → Secrets and variables → Actions*, añade los secretos `NETLIFY_AUTH_TOKEN` (el token) y `NETLIFY_SITE_ID` (el ID).
-
-Sin esos secretos el despliegue falla con un mensaje claro, pero la *release* se crea igualmente. Las descargas apuntan a las *releases* de GitHub, así que el repositorio debe ser público para que cualquiera pueda descargar.
+It is built with [JUCE](https://juce.com), used under its AGPLv3 license, which is why the whole plugin is AGPLv3. A closed-source version would need a commercial JUCE license.

@@ -6,3 +6,4 @@ cmake-build-*/
 
 # generated: provisional site bundle for a manual Netlify drop
 sunmaster-site.zip
+dist-site/

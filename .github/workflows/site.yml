@@ -1,0 +1,46 @@
+# Rebuilds and redeploys the marketing page (site/) without cutting a release.
+# Releases (release.yml) also deploy the page, stamped with the new version.
+name: Site
+
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'scripts/build-site.sh', '.github/workflows/site.yml']
+  pull_request:
+    paths: ['site/**', 'scripts/build-site.sh', '.github/workflows/site.yml']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag to stamp (e.g. v1.0.0); empty = latest tag'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    env:
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build site
+        run: scripts/build-site.sh "${{ inputs.version }}" "${{ github.repository }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sunmaster-site
+          path: |
+            dist-site
+            sunmaster-site.zip
+          if-no-files-found: error
+      - name: Deploy to Netlify
+        if: github.event_name != 'pull_request'
+        run: |
+          if [ -z "$NETLIFY_AUTH_TOKEN" ] || [ -z "$NETLIFY_SITE_ID" ]; then
+            echo "::warning::Netlify deploy skipped. Add the secrets NETLIFY_AUTH_TOKEN and NETLIFY_SITE_ID."
+            exit 0
+          fi
+          npx --yes netlify-cli@27.22.1 deploy --dir=dist-site --prod --no-build --message "Site update"

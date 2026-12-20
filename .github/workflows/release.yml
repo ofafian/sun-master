@@ -95,10 +95,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ needs.version.outputs.tag }}" dist/* \
-            --repo "${{ github.repository }}" \
-            --title "SunMaster Match ${{ needs.version.outputs.version }}" \
-            --generate-notes
+          tag="${{ needs.version.outputs.tag }}"
+          if gh release view "$tag" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            # a release created by hand from the web UI: just attach the packages
+            gh release upload "$tag" dist/* --clobber --repo "${{ github.repository }}"
+          else
+            gh release create "$tag" dist/* \
+              --repo "${{ github.repository }}" \
+              --title "SunMaster Match ${{ needs.version.outputs.version }}" \
+              --generate-notes
+          fi
 
   site:
     needs: version

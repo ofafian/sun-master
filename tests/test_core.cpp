@@ -1,4 +1,5 @@
 // Headless tests for the DSP core (no JUCE needed).
+#define _USE_MATH_DEFINES // M_PI on MSVC
 #include "../Source/Core/MatchFilter.h"
 #include "../Source/Core/SpectrumAccumulator.h"
 #include <cstdio>

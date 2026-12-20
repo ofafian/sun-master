@@ -85,5 +85,16 @@ if(SUNMASTER_BUILD_PLUGIN)
             sunmaster_core juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp
             juce::juce_recommended_config_flags)
         add_test(NAME plugin COMMAND sunmaster_plugin_test)
+
+        # renders the editor to PNG files:  sunmaster_render_ui <output-dir>
+        juce_add_console_app(sunmaster_render_ui PRODUCT_NAME "sunmaster_render_ui")
+        target_sources(sunmaster_render_ui PRIVATE
+            tests/render_ui.cpp Source/Plugin/PluginProcessor.cpp Source/Plugin/PluginEditor.cpp)
+        target_include_directories(sunmaster_render_ui PRIVATE Source/Plugin)
+        target_compile_definitions(sunmaster_render_ui PRIVATE
+            JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_MP3AUDIOFORMAT=1 JUCE_STANDALONE_APPLICATION=1 JUCE_MODAL_LOOPS_PERMITTED=1)
+        target_link_libraries(sunmaster_render_ui PRIVATE
+            sunmaster_core juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp
+            juce::juce_recommended_config_flags)
     endif()
 endif()

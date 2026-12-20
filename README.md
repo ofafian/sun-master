@@ -4,6 +4,15 @@ Plugin de masterización tipo **Match EQ**: le das una pista de referencia (WAV,
 
 Formatos: **VST3** (Windows / macOS / Linux), **AU** (macOS), **AAX** (Pro Tools, requiere el SDK de Avid) y **Standalone**.
 
+![SunMaster Match](docs/ui-matched.png)
+
+## Interfaz
+
+- **Pantalla principal** (escala logarítmica, con compensación de pendiente de +4,5 dB/oct): espectro en vivo de la entrada, curva media de tu proyecto (cian) y de la referencia (naranja), la EQ aplicada rellena en verde (refuerzo) y rosa (recorte), y una línea punteada con el resultado previsto.
+- **Indicador MATCH %**: parecido de forma espectral antes y después de la corrección.
+- **Tonos por zonas**: Sub, Bass, Low mid, Mid, High mid, Presence y Air, con los dB que cambia cada una.
+- **Interacción**: arrastra un archivo de audio sobre la ventana para cargar la referencia; arrastra las líneas amarillas para cambiar los límites de frecuencia; pasa el ratón por la gráfica para leer valores; la rueda cambia la escala vertical (±12/24/36 dB); interruptor **MATCH** para comparar con/sin procesar (A/B); medidores de entrada y salida; ventana redimensionable.
+
 ## Uso
 
 1. Pon el plugin en el bus master, al final de la cadena.
@@ -36,6 +45,8 @@ JUCE 8 se descarga solo. En Linux hacen falta: `libasound2-dev libfreetype-dev l
 
 Para AAX: `-DAAX_SDK_PATH=/ruta/al/AAX_SDK` (el SDK es gratuito pero requiere registro en Avid, y el plugin debe firmarse con PACE para Pro Tools).
 Solo el DSP y sus tests: `-DSUNMASTER_BUILD_PLUGIN=OFF`.
+
+Para ver el interfaz sin DAW: `build/sunmaster_render_ui_artefacts/Release/sunmaster_render_ui <carpeta>` genera PNG del editor en varios estados.
 
 ## Licencia
 

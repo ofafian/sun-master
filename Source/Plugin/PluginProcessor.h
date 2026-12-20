@@ -49,6 +49,12 @@ public:
     RefStatus getReferenceStatus() const { return refStatus.load(); }
     double getAnalysedSeconds() const { return analysedSeconds.load(); }
 
+    // ---- visual feedback (audio thread writes, UI reads) ----
+    static constexpr int liveSize = 4096;
+    void copyLive (bool output, float* dest) const;     // last liveSize mono samples, oldest first
+    float takeInputPeak()  { return inPeak.exchange (0.f); }
+    float takeOutputPeak() { return outPeak.exchange (0.f); }
+
     juce::AudioProcessorValueTreeState apvts;
 
 private:
@@ -63,6 +69,10 @@ private:
     juce::AbstractFifo fifo { 1 << 18 };
     std::vector<float> fifoData = std::vector<float> (1 << 18);
     std::vector<float> monoScratch;
+
+    std::array<float, liveSize> liveIn {}, liveOut {};
+    std::atomic<int> liveInPos { 0 }, liveOutPos { 0 };
+    std::atomic<float> inPeak { 0.f }, outPeak { 0.f };
 
     std::atomic<float>* learnParam = nullptr;
     std::atomic<float>* outGainParam = nullptr;

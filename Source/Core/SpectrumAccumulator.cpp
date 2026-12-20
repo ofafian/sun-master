@@ -55,32 +55,38 @@ void SpectrumAccumulator::processFrame()
 
 Signature SpectrumAccumulator::signature (float smoothingOctaves) const
 {
-    Signature s;
-    if (frames == 0) return s;
+    if (frames == 0) return {};
+    std::vector<double> mean (power.size());
+    for (size_t k = 0; k < power.size(); ++k) mean[k] = power[k] / frames;
+    return powerToSignature (mean, sr, n, smoothingOctaves);
+}
 
+Signature powerToSignature (const std::vector<double>& meanPower, double sr, int n, float smoothingOctaves)
+{
+    Signature s;
     const int bins = n / 2 + 1;
+    if ((int) meanPower.size() != bins) return s;
     const double binHz = sr / n, nyquist = sr / 2.0;
 
-    // prefix sums for fast band averaging
     std::vector<double> cum ((size_t) bins + 1, 0.0);
-    for (int k = 0; k < bins; ++k) cum[(size_t) k + 1] = cum[(size_t) k] + power[(size_t) k] / frames;
+    for (int k = 0; k < bins; ++k) cum[(size_t) k + 1] = cum[(size_t) k] + meanPower[(size_t) k];
 
     const double halfW = std::max (0.0, (double) smoothingOctaves) * 0.5;
     for (int i = 0; i < Signature::numPoints; ++i)
     {
         const double f = std::min (Signature::freqAt (i), nyquist);
         const double lo = f * std::pow (2.0, -halfW), hi = f * std::pow (2.0, halfW);
-        const int kLo = (int) std::ceil (lo / binHz);
+        const int kLo = std::max (0, (int) std::ceil (lo / binHz));
         const int kHi = std::min (bins - 1, (int) std::floor (hi / binHz));
         double p;
         if (kHi >= kLo)
-            p = (cum[(size_t) kHi + 1] - cum[(size_t) std::max (kLo, 0)]) / (kHi - std::max (kLo, 0) + 1);
+            p = (cum[(size_t) kHi + 1] - cum[(size_t) kLo]) / (kHi - kLo + 1);
         else // band narrower than one bin: interpolate between neighbours
         {
             const double pos = f / binHz;
             const int k0 = std::min ((int) pos, bins - 2);
             const double t = pos - k0;
-            p = (cum[(size_t) k0 + 1] - cum[(size_t) k0]) * (1 - t) + (cum[(size_t) k0 + 2] - cum[(size_t) k0 + 1]) * t;
+            p = meanPower[(size_t) k0] * (1 - t) + meanPower[(size_t) k0 + 1] * t;
         }
         s.dB[(size_t) i] = (float) (10.0 * std::log10 (p + 1.0e-20));
     }

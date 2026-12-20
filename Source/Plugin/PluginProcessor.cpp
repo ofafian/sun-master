@@ -7,7 +7,7 @@ namespace ids
 {
 const juce::String amount { "amount" }, smoothing { "smoothing" }, boost { "maxBoost" }, cut { "maxCut" },
                    lowLimit { "lowLimit" }, highLimit { "highLimit" }, phase { "phase" },
-                   learn { "learn" }, outGain { "outGain" };
+                   learn { "learn" }, outGain { "outGain" }, matchOn { "matchOn" };
 }
 
 //==============================================================================
@@ -163,11 +163,13 @@ private:
             const juce::ScopedLock l (o.dataLock);
             ref = o.reference; src = o.source; rv = o.referenceVersion; sv = o.sourceVersion;
         }
-        if (haveBuilt && same (s, lastSettings) && rv == lastRefVersion && sv == lastSrcVersion) return;
-        haveBuilt = true; lastSettings = s; lastRefVersion = rv; lastSrcVersion = sv;
+        const bool on = o.apvts.getRawParameterValue (ids::matchOn)->load() > 0.5f;
+        if (haveBuilt && same (s, lastSettings) && rv == lastRefVersion && sv == lastSrcVersion && on == lastOn) return;
+        haveBuilt = true; lastOn = on; lastSettings = s; lastRefVersion = rv; lastSrcVersion = sv;
 
         const auto corr = computeCorrectionDb (ref, src, s);
-        const auto fir = designFir (corr, s);
+        // "Match off" (A/B) keeps the curve for display but runs a neutral filter, so latency stays constant
+        const auto fir = designFir (on ? corr : std::array<float, Signature::numPoints> {}, s);
         { const juce::ScopedLock l (o.dataLock); o.correction = corr; }
 
         juce::AudioBuffer<float> ir (1, (int) fir.size());
@@ -183,7 +185,7 @@ private:
     juce::AudioFormatManager formats;
     SpectrumAccumulator accumulator { 8192 };
     MatchSettings lastSettings;
-    bool haveBuilt = false;
+    bool haveBuilt = false, lastOn = true;
     int lastRefVersion = -1, lastSrcVersion = -1;
 };
 
@@ -203,6 +205,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SunMasterProcessor::createLa
     l.add (std::make_unique<F> (juce::ParameterID { ids::outGain, 1 }, "Output gain", R (-12.f, 12.f, 0.1f), 0.f, A().withLabel ("dB")));
     l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { ids::phase, 1 }, "Phase", juce::StringArray { "Linear", "Minimum" }, 0));
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { ids::learn, 1 }, "Learn", false));
+    l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { ids::matchOn, 1 }, "Match on", true));
     return l;
 }
 
@@ -259,6 +262,20 @@ void SunMasterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     const int numSamples = buffer.getNumSamples(), numCh = buffer.getNumChannels();
     for (int c = getTotalNumInputChannels(); c < getTotalNumOutputChannels(); ++c) buffer.clear (c, 0, numSamples);
 
+    // visual feedback: input peak and live-spectrum ring buffer
+    {
+        float peak = 0.f;
+        int pos = liveInPos.load (std::memory_order_relaxed);
+        for (int i = 0; i < numSamples; ++i)
+        {
+            float m = 0.f;
+            for (int c = 0; c < numCh; ++c) { const float v = buffer.getReadPointer (c)[i]; m += v; peak = juce::jmax (peak, std::abs (v)); }
+            liveIn[(size_t) (pos++ & (liveSize - 1))] = m / (float) juce::jmax (1, numCh);
+        }
+        liveInPos.store (pos, std::memory_order_release);
+        if (peak > inPeak.load (std::memory_order_relaxed)) inPeak.store (peak, std::memory_order_relaxed);
+    }
+
     // tap: mono sum of the *input* goes to the analyser while Learn is on
     if (learnParam->load() > 0.5f && numCh > 0)
         for (int start = 0; start < numSamples; start += (int) monoScratch.size())
@@ -289,6 +306,26 @@ void SunMasterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         }
     else
         buffer.applyGain (outGain.getTargetValue());
+
+    {
+        float peak = 0.f;
+        int pos = liveOutPos.load (std::memory_order_relaxed);
+        for (int i = 0; i < numSamples; ++i)
+        {
+            float m = 0.f;
+            for (int c = 0; c < numCh; ++c) { const float v = buffer.getReadPointer (c)[i]; m += v; peak = juce::jmax (peak, std::abs (v)); }
+            liveOut[(size_t) (pos++ & (liveSize - 1))] = m / (float) juce::jmax (1, numCh);
+        }
+        liveOutPos.store (pos, std::memory_order_release);
+        if (peak > outPeak.load (std::memory_order_relaxed)) outPeak.store (peak, std::memory_order_relaxed);
+    }
+}
+
+void SunMasterProcessor::copyLive (bool output, float* dest) const
+{
+    const auto& ring = output ? liveOut : liveIn;
+    const int pos = (output ? liveOutPos : liveInPos).load (std::memory_order_acquire);
+    for (int i = 0; i < liveSize; ++i) dest[i] = ring[(size_t) ((pos + i) & (liveSize - 1))];
 }
 
 void SunMasterProcessor::handleAsyncUpdate()

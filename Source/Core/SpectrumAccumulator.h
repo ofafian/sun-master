@@ -5,6 +5,9 @@
 
 namespace sunmaster
 {
+/** Converts a (mean) power spectrum of fftSize/2+1 bins into a Signature. */
+Signature powerToSignature (const std::vector<double>& meanPower, double sampleRate, int fftSize, float smoothingOctaves);
+
 /** Streams mono audio in, keeps a running average power spectrum (Hann window,
     50 % overlap) and turns it into a Signature. Silent frames are ignored so that
     gaps / fade-outs do not drag the average down. Not thread-safe. */

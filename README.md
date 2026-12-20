@@ -69,8 +69,14 @@ El workflow `.github/workflows/release.yml` entonces:
 1. compila y pasa los tests en Windows, macOS (universal) y Linux, con la versión de la etiqueta;
 2. empaqueta `SunMaster-Match-<versión>-windows-x64.zip`, `-macos-universal.dmg` y `-linux-x64.zip` (`packaging/package.sh`);
 3. crea la *release* de GitHub con esos archivos y las notas generadas;
-4. sustituye `{{VERSION}}`, `{{TAG}}` y `{{REPO}}` en la página y la despliega en GitHub Pages, con los enlaces de descarga de esa versión.
+4. sustituye `{{VERSION}}`, `{{TAG}}` y `{{REPO}}` en la página y la despliega en Netlify (`netlify-cli deploy --prod`), con los enlaces de descarga de esa versión.
 
 Los pull requests que tocan `site/`, `packaging/` o el workflow hacen el mismo proceso como ensayo, sin publicar nada.
 
-**Requisitos una sola vez**: en *Settings → Pages*, origen *GitHub Actions*. Si el repositorio es privado, las descargas de las *releases* y la página solo funcionan para quien tenga acceso (y Pages en repos privados depende del plan de GitHub).
+**Requisitos una sola vez**
+
+1. En Netlify, crea un sitio (por ejemplo *Add new site → Deploy manually* con cualquier carpeta) y copia su *Site ID* (*Site configuration → Site details*).
+2. Crea un token personal (*User settings → Applications → Personal access tokens*).
+3. En GitHub, *Settings → Secrets and variables → Actions*, añade los secretos `NETLIFY_AUTH_TOKEN` (el token) y `NETLIFY_SITE_ID` (el ID).
+
+Sin esos secretos el despliegue falla con un mensaje claro, pero la *release* se crea igualmente. Las descargas apuntan a las *releases* de GitHub, así que el repositorio debe ser público para que cualquiera pueda descargar.

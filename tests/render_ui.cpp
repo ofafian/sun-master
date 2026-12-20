@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Renders the editor to PNG files (headless) so the UI can be inspected: render_ui <outdir> [scale]
 #include "../Source/Plugin/PluginProcessor.h"
 #include <random>

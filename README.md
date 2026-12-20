@@ -52,7 +52,9 @@ Para ver el interfaz sin DAW: `build/sunmaster_render_ui_artefacts/Release/sunma
 
 ## Licencia
 
-JUCE es AGPLv3 / comercial: para distribuir el plugin de forma cerrada necesitas una licencia comercial de JUCE.
+SunMaster Match es **software libre bajo la licencia GNU AGPL v3 o posterior** (ver `LICENSE` y `NOTICE`). Puedes usarlo, estudiarlo, modificarlo y redistribuirlo gratis. Si distribuyes una versión modificada, debes ofrecer su código fuente bajo la misma licencia.
+
+Está construido con [JUCE](https://juce.com), que se usa aquí bajo su licencia AGPLv3; por eso el plugin entero es AGPLv3. No se puede distribuir una versión cerrada sin una licencia comercial de JUCE. AAX requiere además el SDK de Avid, cuyas condiciones debes revisar antes de distribuir un binario, y firma con PACE para Pro Tools: por eso AAX no se incluye en las descargas.
 
 ## Publicar una versión y la página web
 

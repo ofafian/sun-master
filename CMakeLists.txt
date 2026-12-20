@@ -63,7 +63,7 @@ if(SUNMASTER_BUILD_PLUGIN)
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
         JUCE_USE_MP3AUDIOFORMAT=1          # decode MP3 references on every OS
-        JUCE_DISPLAY_SPLASH_SCREEN=0)
+        JUCE_DISPLAY_SPLASH_SCREEN=0)   # allowed because SunMaster Match is AGPLv3 (see LICENSE)
 
     target_link_libraries(SunMaster
         PRIVATE

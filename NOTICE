@@ -1,0 +1,12 @@
+SunMaster Match
+Copyright (C) 2026 SunMaster Match authors
+
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU Affero General Public License as published by the Free Software Foundation, either version 3
+of the License, or (at your option) any later version. See the LICENSE file.
+
+Third-party software
+- JUCE 8 (https://juce.com), used under the terms of the GNU Affero General Public License v3.
+  It bundles further libraries (FLAC, Ogg Vorbis and others) under their own licenses, found in
+  the JUCE source tree.
+- Inter typeface on the web page (SIL Open Font License), loaded from Google Fonts.

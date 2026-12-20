@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include "MatchFilter.h"
 #include "FFT.h"
 #include <algorithm>

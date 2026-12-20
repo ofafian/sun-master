@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Headless tests for the DSP core (no JUCE needed).
 #define _USE_MATH_DEFINES // M_PI on MSVC
 #include "../Source/Core/MatchFilter.h"

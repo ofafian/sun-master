@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Integration test: drives the real SunMasterProcessor (worker thread + convolution) headlessly.
 #include "../Source/Plugin/PluginProcessor.h"
 #include <random>

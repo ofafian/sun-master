@@ -441,6 +441,11 @@ Rectangle<float> EqView::plotArea() const
     return getLocalBounds().toFloat().withTrimmedLeft (40).withTrimmedRight (14).withTrimmedTop (30).withTrimmedBottom (22);
 }
 
+Rectangle<float> EqView::clearButton() const
+{
+    return Rectangle<float> (92.0f, 20.0f).withRightX ((float) getWidth() - 16.0f).withY (6.0f);
+}
+
 float EqView::xOf (double hz) const
 {
     const auto r = plotArea();
@@ -453,6 +458,118 @@ double EqView::hzOf (float x) const
     return Signature::minHz * std::pow ((double) Signature::maxHz / Signature::minHz, juce::jlimit (0.0, 1.0, (double) ((x - r.getX()) / r.getWidth())));
 }
 
+float EqView::rangeDb() const
+{
+    // follows the limits (not the data) so the picture does not jump while learning; never below the +-12 dB a band can reach
+    auto& ap = processor.apvts;
+    const float lim = juce::jmax (ap.getRawParameterValue ("maxBoost")->load(), ap.getRawParameterValue ("maxCut")->load());
+    return juce::jlimit (maxManualGainDb, 18.0f, std::ceil (lim / 3.0f) * 3.0f);
+}
+
+float EqView::yOfDb (float db) const
+{
+    const auto r = plotArea();
+    const float range = rangeDb();
+    return r.getCentreY() - juce::jlimit (-range * 1.15f, range * 1.15f, db) * r.getHeight() * 0.5f / range;
+}
+
+float EqView::dbOfY (float y) const
+{
+    const auto r = plotArea();
+    return (r.getCentreY() - y) * 2.0f * rangeDb() / r.getHeight();
+}
+
+EqView::Curve EqView::totalCurve (const std::vector<ManualBand>& bands) const
+{
+    Curve c = processor.getAutoCorrection();
+    const auto m = manualCurveDb (bands);
+    for (size_t i = 0; i < c.size(); ++i) c[i] = juce::jlimit (-30.0f, 30.0f, c[i] + m[i]);
+    return c;
+}
+
+int EqView::nodeAt (juce::Point<float> p) const
+{
+    const auto bands = processor.getManualBands();
+    if (bands.empty()) return -1;
+    const auto total = totalCurve (bands);
+    int best = -1;
+    float bestD = 12.0f;
+    for (int i = 0; i < (int) bands.size(); ++i)
+    {
+        const float x = xOf (bands[(size_t) i].freqHz), y = yOfDb ((float) Signature::interpolate (total, bands[(size_t) i].freqHz));
+        if (const float d = p.getDistanceFrom ({ x, y }); d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+}
+
+void EqView::mouseMove (const juce::MouseEvent& e)
+{
+    hoverX = e.position.x;
+    hoverNode = nodeAt (e.position);
+    if (onHover) onHover (hoverX);
+    setMouseCursor (hoverNode >= 0 ? juce::MouseCursor::DraggingHandCursor
+                                   : clearButton().contains (e.position) ? juce::MouseCursor::PointingHandCursor
+                                                                          : juce::MouseCursor::NormalCursor);
+}
+
+void EqView::mouseDown (const juce::MouseEvent& e)
+{
+    if (clearButton().contains (e.position) && ! processor.getManualBands().empty())
+    {
+        processor.setManualBands ({});
+        hoverNode = dragNode = -1;
+        return;
+    }
+    dragNode = nodeAt (e.position);
+    hoverNode = dragNode;
+}
+
+void EqView::mouseDrag (const juce::MouseEvent& e)
+{
+    hoverX = e.position.x;
+    if (onHover) onHover (hoverX);
+    if (dragNode < 0) return;
+    auto bands = processor.getManualBands();
+    if (dragNode >= (int) bands.size()) return;
+
+    auto& b = bands[(size_t) dragNode];
+    b.freqHz = (float) juce::jlimit (25.0, 19000.0, hzOf (e.position.x));
+    // move the gain so the band's handle (which sits on the total curve) follows the mouse
+    const float current = (float) Signature::interpolate (totalCurve (bands), b.freqHz);
+    b.gainDb = juce::jlimit (-maxManualGainDb, maxManualGainDb, b.gainDb + (dbOfY (e.position.y) - current));
+    processor.setManualBands (bands);
+}
+
+void EqView::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    if (clearButton().contains (e.position)) return;
+    auto bands = processor.getManualBands();
+    if (const int n = nodeAt (e.position); n >= 0)
+    {
+        bands.erase (bands.begin() + n);
+        hoverNode = dragNode = -1;
+    }
+    else if (plotArea().contains (e.position) && (int) bands.size() < maxManualBands)
+    {
+        ManualBand b;
+        b.freqHz = (float) hzOf (e.position.x);
+        const float current = (float) Signature::interpolate (totalCurve (bands), b.freqHz);
+        b.gainDb = juce::jlimit (-maxManualGainDb, maxManualGainDb, dbOfY (e.position.y) - current);
+        bands.push_back (b);
+        hoverNode = (int) bands.size() - 1;
+    }
+    processor.setManualBands (bands);
+}
+
+void EqView::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
+{
+    auto bands = processor.getManualBands();
+    if (hoverNode < 0 || hoverNode >= (int) bands.size() || w.deltaY == 0.0f) return;
+    auto& width = bands[(size_t) hoverNode].widthOct;
+    width = juce::jlimit (0.25f, 4.0f, width * (w.deltaY > 0 ? 1.15f : 1.0f / 1.15f));
+    processor.setManualBands (bands);
+}
+
 void EqView::paint (juce::Graphics& g)
 {
     const auto full = getLocalBounds().toFloat();
@@ -463,18 +580,22 @@ void EqView::paint (juce::Graphics& g)
     const double lowHz = *ap.getRawParameterValue ("lowLimit"), highHz = *ap.getRawParameterValue ("highLimit");
     const float maxBoost = *ap.getRawParameterValue ("maxBoost"), maxCut = *ap.getRawParameterValue ("maxCut");
     const bool on = *ap.getRawParameterValue ("matchOn") > 0.5f;
-    const bool ready = processor.getReference().valid && processor.getSource().valid;
-    const Curve corr = processor.getCorrection();
+    const bool autoReady = processor.getReference().valid && processor.getSource().valid;
+    const auto bands = processor.getManualBands();
+    const bool ready = autoReady || ! bands.empty();
+    const Curve autoCurve = processor.getAutoCorrection();
+    const Curve corr = totalCurve (bands);
 
     const auto r = plotArea();
-    // scale follows the limits (not the data) so the picture does not jump around while learning
-    const float range = juce::jlimit (6.0f, 18.0f, std::ceil (juce::jmax (maxBoost, maxCut) / 3.0f) * 3.0f);
-    auto yOf = [&] (float db) { return r.getCentreY() - juce::jlimit (-range * 1.15f, range * 1.15f, db) * r.getHeight() * 0.5f / range; };
+    const float range = rangeDb();
+    auto yOf = [&] (float db) { return yOfDb (db); };
 
-    // title and peak read-outs
+    // title, peak read-outs, edit controls
     g.setFont (font (11.0f, juce::Font::bold));
     g.setColour (theme::textDim);
-    g.drawText ("EQ CURVE", (int) full.getX() + 16, 8, 90, 16, Justification::centredLeft);
+    g.drawText (bands.empty() ? "EQ CURVE" : "EQ CURVE  +  " + juce::String ((int) bands.size()) + (bands.size() == 1 ? " BAND" : " BANDS"),
+                (int) full.getX() + 16, 8, 170, 16, Justification::centredLeft);
+    float chipX = full.getX() + (bands.empty() ? 100.0f : 180.0f);
     if (ready)
     {
         int iMax = 0, iMin = 0;
@@ -483,19 +604,36 @@ void EqView::paint (juce::Graphics& g)
             if (corr[(size_t) i] > corr[(size_t) iMax]) iMax = i;
             if (corr[(size_t) i] < corr[(size_t) iMin]) iMin = i;
         }
-        float x = full.getX() + 100.0f;
         auto chip = [&] (Colour c, const String& label)
         {
             g.setColour (c);
-            g.fillEllipse (x, 12.0f, 8, 8);
+            g.fillEllipse (chipX, 12.0f, 8, 8);
             g.setColour (theme::text);
             g.setFont (font (12.0f));
             const int w = juce::GlyphArrangement::getStringWidthInt (font (12.0f), label) + 4;
-            g.drawText (label, (int) x + 13, 8, w, 16, Justification::centredLeft);
-            x += 13.0f + (float) w + 18.0f;
+            g.drawText (label, (int) chipX + 13, 8, w, 16, Justification::centredLeft);
+            chipX += 13.0f + (float) w + 18.0f;
         };
         if (corr[(size_t) iMax] > 0.3f) chip (theme::boost, "Max boost " + fmtDb (corr[(size_t) iMax]) + " dB @ " + fmtFreq (Signature::freqAt (iMax)));
         if (corr[(size_t) iMin] < -0.3f) chip (theme::cut, "Max cut " + fmtDb (corr[(size_t) iMin]) + " dB @ " + fmtFreq (Signature::freqAt (iMin)));
+    }
+    if (! bands.empty())
+    {
+        const auto b = clearButton();
+        const bool over = b.contains (getMouseXYRelative().toFloat());
+        g.setColour (over ? theme::panelHi.brighter (0.2f) : theme::panelHi);
+        g.fillRoundedRectangle (b, 6.0f);
+        g.setColour (theme::stroke);
+        g.drawRoundedRectangle (b, 6.0f, 1.0f);
+        g.setColour (theme::text);
+        g.setFont (font (11.5f, juce::Font::bold));
+        g.drawText ("Clear edits", b, Justification::centred);
+    }
+    else if (full.getWidth() - chipX > 400.0f)
+    {
+        g.setColour (theme::textDim.withAlpha (0.8f));
+        g.setFont (font (11.5f));
+        g.drawText ("Double-click to add a band  -  drag to move  -  wheel = width", Rectangle<float> (chipX, 6.0f, full.getRight() - chipX - 16.0f, 20.0f), Justification::centredRight);
     }
 
     // grid
@@ -564,6 +702,37 @@ void EqView::paint (juce::Graphics& g)
         }
     }
 
+    // the focused band's own bell, so its width is visible
+    if (const int focus = dragNode >= 0 ? dragNode : hoverNode; focus >= 0 && focus < (int) bands.size())
+    {
+        const auto bell = manualCurveDb ({ bands[(size_t) focus] });
+        juce::Path p;
+        p.startNewSubPath (xOf (Signature::minHz), yOf (0.f));
+        for (int i = 0; i < Signature::numPoints; ++i) p.lineTo (point (i, bell[(size_t) i]));
+        p.lineTo (xOf (Signature::maxHz), yOf (0.f));
+        p.closeSubPath();
+        g.setColour (theme::sun.withAlpha (0.16f));
+        g.fillPath (p);
+        g.setColour (theme::sun.withAlpha (0.55f));
+        g.strokePath (p, juce::PathStrokeType (1.0f));
+    }
+
+    // automatic part alone, when manual bands change it
+    if (! bands.empty() && autoReady)
+    {
+        juce::Path ap;
+        for (int i = 0; i < Signature::numPoints; ++i)
+        {
+            const auto p = point (i, autoCurve[(size_t) i]);
+            i == 0 ? ap.startNewSubPath (p) : ap.lineTo (p);
+        }
+        juce::Path dashed;
+        const float dashes[] { 3.0f, 4.0f };
+        juce::PathStrokeType (1.2f).createDashedStroke (dashed, ap, dashes, 2);
+        g.setColour (theme::textDim);
+        g.fillPath (dashed);
+    }
+
     juce::Path line;
     for (int i = 0; i < Signature::numPoints; ++i)
     {
@@ -580,7 +749,7 @@ void EqView::paint (juce::Graphics& g)
     {
         g.setColour (theme::textDim);
         g.setFont (font (13.0f));
-        g.drawText ("The EQ curve appears once a reference is loaded and your project has been learned",
+        g.drawText ("The EQ curve appears once a reference is loaded and your project has been learned  -  or double-click to draw your own",
                     r.withTrimmedTop (r.getHeight() * 0.5f - 24).withHeight (22), Justification::centred);
     }
     else if (! on)
@@ -593,31 +762,55 @@ void EqView::paint (juce::Graphics& g)
         g.drawText ("MATCH BYPASSED", tag, Justification::centred);
     }
 
-    // hover: cursor line, dot on the curve and read-out
-    if (ready && hoverX >= r.getX() && hoverX <= r.getRight())
+    // band handles
+    for (int i = 0; i < (int) bands.size(); ++i)
     {
-        const double hz = hzOf (hoverX);
-        const float v = (float) Signature::interpolate (corr, hz);
-        const float y = yOf (v);
-        g.setColour (juce::Colours::white.withAlpha (0.35f));
-        g.drawVerticalLine ((int) hoverX, r.getY(), r.getBottom());
-        const Colour c = v >= 0 ? theme::boost : theme::cut;
-        g.setColour (c.withAlpha (0.35f));
-        g.fillEllipse (hoverX - 8, y - 8, 16, 16);
-        g.setColour (c);
-        g.fillEllipse (hoverX - 4.5f, y - 4.5f, 9, 9);
+        const auto& b = bands[(size_t) i];
+        const juce::Point<float> c (xOf (b.freqHz), yOf ((float) Signature::interpolate (corr, b.freqHz)));
+        const bool active = i == hoverNode || i == dragNode;
+        const float rad = active ? 8.0f : 6.5f;
+        g.setColour (theme::sun.withAlpha (active ? 0.35f : 0.18f));
+        g.fillEllipse (c.x - rad * 1.9f, c.y - rad * 1.9f, rad * 3.8f, rad * 3.8f);
+        g.setColour (theme::bg);
+        g.fillEllipse (c.x - rad, c.y - rad, rad * 2, rad * 2);
+        g.setColour (theme::sun);
+        g.drawEllipse (c.x - rad, c.y - rad, rad * 2, rad * 2, 2.2f);
+        g.setFont (font (9.5f, juce::Font::bold));
+        g.drawText (juce::String (i + 1), Rectangle<float> (rad * 2, rad * 2).withCentre (c), Justification::centred);
+    }
 
-        const String t = fmtFreq (hz) + "   " + fmtDb (v) + " dB";
-        const float w = (float) juce::GlyphArrangement::getStringWidthInt (font (12.5f, juce::Font::bold), t) + 18.0f;
-        auto box = Rectangle<float> (w, 22.0f).withPosition (hoverX + 12.0f, juce::jlimit (r.getY(), r.getBottom() - 22.0f, y - 30.0f));
-        if (box.getRight() > r.getRight()) box.setX (hoverX - 12.0f - w);
-        g.setColour (theme::bg.withAlpha (0.92f));
-        g.fillRoundedRectangle (box, 7.0f);
-        g.setColour (theme::stroke);
-        g.drawRoundedRectangle (box, 7.0f, 1.0f);
-        g.setColour (theme::text);
-        g.setFont (font (12.5f, juce::Font::bold));
-        g.drawText (t, box, Justification::centred);
+    // hover: cursor line, dot on the curve and read-out
+    if (hoverX >= r.getX() && hoverX <= r.getRight())
+    {
+        const bool onBand = hoverNode >= 0 && hoverNode < (int) bands.size();
+        const double hz = onBand ? (double) bands[(size_t) hoverNode].freqHz : hzOf (hoverX);
+        const float v = (float) Signature::interpolate (corr, hz);
+        const float x = onBand ? xOf (hz) : hoverX, y = yOf (v);
+        g.setColour (juce::Colours::white.withAlpha (0.3f));
+        g.drawVerticalLine ((int) x, r.getY(), r.getBottom());
+        if (ready && ! onBand)
+        {
+            const Colour c = v >= 0 ? theme::boost : theme::cut;
+            g.setColour (c.withAlpha (0.35f));
+            g.fillEllipse (x - 8, y - 8, 16, 16);
+            g.setColour (c);
+            g.fillEllipse (x - 4.5f, y - 4.5f, 9, 9);
+        }
+        if (ready || onBand)
+        {
+            const String t = onBand ? "Band " + juce::String (hoverNode + 1) + "   " + fmtFreq (hz) + "   " + fmtDb (bands[(size_t) hoverNode].gainDb) + " dB   " + juce::String (bands[(size_t) hoverNode].widthOct, 2) + " oct"
+                                    : fmtFreq (hz) + "   " + fmtDb (v) + " dB";
+            const float w = (float) juce::GlyphArrangement::getStringWidthInt (font (12.5f, juce::Font::bold), t) + 18.0f;
+            auto box = Rectangle<float> (w, 22.0f).withPosition (x + 14.0f, juce::jlimit (r.getY(), r.getBottom() - 22.0f, y - 34.0f));
+            if (box.getRight() > r.getRight()) box.setX (x - 14.0f - w);
+            g.setColour (theme::bg.withAlpha (0.92f));
+            g.fillRoundedRectangle (box, 7.0f);
+            g.setColour (onBand ? theme::sun : theme::stroke);
+            g.drawRoundedRectangle (box, 7.0f, 1.0f);
+            g.setColour (theme::text);
+            g.setFont (font (12.5f, juce::Font::bold));
+            g.drawText (t, box, Justification::centred);
+        }
     }
 
     g.setColour (theme::stroke);
@@ -633,7 +826,7 @@ void BalanceStrip::paint (juce::Graphics& g)
     static const Band bands[] { { "SUB", 20, 60, "20-60 Hz" }, { "BASS", 60, 250, "60-250" }, { "LOW MID", 250, 500, "250-500" },
                                 { "MID", 500, 2000, "0.5-2k" }, { "HIGH MID", 2000, 4000, "2-4k" }, { "PRESENCE", 4000, 8000, "4-8k" },
                                 { "AIR", 8000, 20000, "8-20k" } };
-    const bool ok = processor.getReference().valid && processor.getSource().valid;
+    const bool ok = (processor.getReference().valid && processor.getSource().valid) || ! processor.getManualBands().empty();
     const auto corr = processor.getCorrection();
     const int n = (int) std::size (bands);
     const float gap = 8.0f, w = ((float) getWidth() - gap * (float) (n - 1)) / (float) n;

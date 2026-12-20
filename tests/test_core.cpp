@@ -152,6 +152,29 @@ int main()
         for (auto v : computeCorrectionDb (ref, src, s)) CHECK (std::abs (v) < 1e-6f, "amount 0 must be flat");
     }
 
+    // manual bands: peak gain at centre, half gain at +-width/2, FIR realises it
+    {
+        const std::vector<ManualBand> bands { { 1000.0f, 6.0f, 1.0f } };
+        const auto curve = manualCurveDb (bands);
+        CHECK (std::abs (Signature::interpolate (curve, 1000.0) - 6.0) < 0.05, "band centre gain %f", Signature::interpolate (curve, 1000.0));
+        CHECK (std::abs (Signature::interpolate (curve, 1000.0 * std::sqrt (2.0)) - 3.0) < 0.1, "band half-width gain");
+        CHECK (std::abs (Signature::interpolate (curve, 100.0)) < 0.01, "band far away is flat");
+
+        MatchSettings s;
+        const auto fir = designFir (curve, s);
+        // magnitude of the FIR at 1 kHz (linear phase: remove the N/2 delay by taking |DFT|)
+        double re = 0, im = 0;
+        for (size_t n = 0; n < fir.size(); ++n)
+        {
+            const double w = 2 * M_PI * 1000.0 / s.sampleRate * (double) n;
+            re += fir[n] * std::cos (w);
+            im -= fir[n] * std::sin (w);
+        }
+        const double db = 20 * std::log10 (std::hypot (re, im));
+        CHECK (std::abs (db - 6.0) < 0.5, "FIR gain at band centre %.2f dB", db);
+        CHECK (manualCurveDb ({}) [10] == 0.0f, "no bands -> flat");
+    }
+
     // silence is ignored by the analyser
     {
         SpectrumAccumulator acc (8192);

@@ -69,6 +69,21 @@ Curve computeCorrectionDb (const Signature& ref, const Signature& src, const Mat
     return d;
 }
 
+std::array<float, Signature::numPoints> manualCurveDb (const std::vector<ManualBand>& bands)
+{
+    Curve out {};
+    for (const auto& b : bands)
+    {
+        if (b.freqHz <= 0.0f || b.widthOct <= 0.0f) continue;
+        for (int i = 0; i < Signature::numPoints; ++i)
+        {
+            const double x = std::log2 (Signature::freqAt (i) / b.freqHz) / b.widthOct;
+            out[(size_t) i] += (float) (b.gainDb * std::exp (-4.0 * std::log (2.0) * x * x)); // 50 % at +-width/2
+        }
+    }
+    return out;
+}
+
 std::vector<float> designFir (const Curve& corrDb, const MatchSettings& s)
 {
     const int N = s.firLength;

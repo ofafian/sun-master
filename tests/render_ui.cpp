@@ -87,6 +87,13 @@ int main (int argc, char** argv)
     for (int s = 0; s < 6; ++s) { feed (p, proj, (size_t) s * 20000, 20000); pump (60); }
     save (*ed, outDir.getChildFile ("ui_3_matched.png"));
 
+    p.setManualBands ({ { 3500.0f, 3.0f, 0.8f }, { 110.0f, -2.5f, 1.3f }, { 9000.0f, -3.0f, 0.6f } });
+    pump (900);
+    for (int s = 0; s < 4; ++s) { feed (p, proj, (size_t) s * 20000, 20000); pump (60); }
+    save (*ed, outDir.getChildFile ("ui_5_manual_bands.png"));
+    p.setManualBands ({});
+    pump (600);
+
     ed->setSize (860, 690);
     pump (200);
     for (int s = 0; s < 3; ++s) { feed (p, proj, (size_t) s * 20000, 20000); pump (60); }

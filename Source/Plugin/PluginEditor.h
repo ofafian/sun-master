@@ -41,26 +41,40 @@ private:
     int dragging = 0; // 1 = low limit, 2 = high limit
 };
 
-/** Dedicated EQ view: only the correction curve, on its own dB scale, sharing the frequency axis
-    (and hover cursor) with the spectrum view above it. */
+/** Dedicated EQ view: the correction curve on its own dB scale, sharing the frequency axis and hover
+    cursor with the spectrum view. It is also editable: double-click adds a manual bell band on top of
+    the automatic match, drag moves it, the wheel changes its width, double-click on a band removes it. */
 class EqView : public juce::Component, private juce::Timer
 {
 public:
     explicit EqView (SunMasterProcessor& p) : processor (p) { startTimerHz (30); }
     void paint (juce::Graphics&) override;
-    void mouseMove (const juce::MouseEvent& e) override { hoverX = e.position.x; if (onHover) onHover (hoverX); }
-    void mouseDrag (const juce::MouseEvent& e) override { mouseMove (e); }
-    void mouseExit (const juce::MouseEvent&) override { hoverX = -1; if (onHover) onHover (-1.f); }
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override { dragNode = -1; }
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void mouseExit (const juce::MouseEvent&) override { hoverX = -1; hoverNode = -1; if (onHover) onHover (-1.f); }
     void setHover (float x) { hoverX = x; }
     std::function<void (float)> onHover;
 
 private:
+    using Curve = std::array<float, sunmaster::Signature::numPoints>;
     void timerCallback() override { repaint(); }
     juce::Rectangle<float> plotArea() const;
+    juce::Rectangle<float> clearButton() const;
     float xOf (double hz) const;
     double hzOf (float x) const;
+    float rangeDb() const;
+    float yOfDb (float db) const;
+    float dbOfY (float y) const;
+    Curve totalCurve (const std::vector<sunmaster::ManualBand>&) const;
+    int nodeAt (juce::Point<float>) const;
+
     SunMasterProcessor& processor;
     float hoverX = -1.f;
+    int hoverNode = -1, dragNode = -1;
 };
 
 /** Seven tonal-balance tiles showing what the match does to each region of the spectrum. */

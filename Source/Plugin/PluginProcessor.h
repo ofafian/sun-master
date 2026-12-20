@@ -44,7 +44,11 @@ public:
 
     sunmaster::Signature getReference() const;
     sunmaster::Signature getSource() const;
-    std::array<float, sunmaster::Signature::numPoints> getCorrection() const;
+    std::array<float, sunmaster::Signature::numPoints> getCorrection() const;     // automatic + manual, as applied
+    std::array<float, sunmaster::Signature::numPoints> getAutoCorrection() const; // automatic match only
+
+    std::vector<sunmaster::ManualBand> getManualBands() const;
+    void setManualBands (const std::vector<sunmaster::ManualBand>&);
     juce::String getReferenceName() const;
     RefStatus getReferenceStatus() const { return refStatus.load(); }
     double getAnalysedSeconds() const { return analysedSeconds.load(); }
@@ -83,7 +87,9 @@ private:
 
     mutable juce::CriticalSection dataLock; // guards the members below
     sunmaster::Signature reference, source;
-    std::array<float, sunmaster::Signature::numPoints> correction {};
+    std::array<float, sunmaster::Signature::numPoints> correction {}, autoCorrection {};
+    std::vector<sunmaster::ManualBand> manualBands;
+    int manualVersion = 0;
     juce::String referenceName;
     int referenceVersion = 0, sourceVersion = 0;
     bool sourceCleared = false;

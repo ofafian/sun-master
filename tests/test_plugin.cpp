@@ -111,6 +111,31 @@ int main()
     q.setStateInformation (state.getData(), (int) state.getSize());
     check (q.getReference().valid && q.getSource().valid && q.getReferenceName() == p.getReferenceName(), "state save/restore");
 
+    // manual EQ band: no reference needed, +6 dB bell at 4 kHz must show up in the output
+    {
+        SunMasterProcessor m;
+        m.prepareToPlay (sr, 512);
+        m.setManualBands ({ { 4000.0f, 6.0f, 1.0f } });
+        pump (1500);
+        const auto noiseIn = shapedNoise ((int) sr * 4, 44, false);
+        run (m, std::vector<float> (sr * 1, 0.f));
+        auto o = run (m, noiseIn);
+        o.erase (o.begin(), o.begin() + 8192);
+        const auto a = analyse (noiseIn, sr), b = analyse (o, sr);
+        const double gain = Signature::interpolate (b.dB, 4000.0) - Signature::interpolate (a.dB, 4000.0);
+        const double far = Signature::interpolate (b.dB, 200.0) - Signature::interpolate (a.dB, 200.0);
+        std::printf ("      manual band: %+.2f dB at 4 kHz, %+.2f dB at 200 Hz\n", gain, far);
+        check (std::abs (gain - 6.0) < 1.5, "manual band raises 4 kHz by ~6 dB");
+        check (std::abs (far) < 1.0, "manual band leaves 200 Hz alone");
+
+        juce::MemoryBlock st;
+        m.getStateInformation (st);
+        SunMasterProcessor m2;
+        m2.setStateInformation (st.getData(), (int) st.getSize());
+        const auto bands = m2.getManualBands();
+        check (bands.size() == 1 && std::abs (bands[0].freqHz - 4000.0f) < 1 && std::abs (bands[0].gainDb - 6.0f) < 0.01f, "manual bands saved in project state");
+    }
+
     file.deleteFile();
     std::printf (failures ? "%d FAILURES\n" : "all plugin tests passed\n", failures);
     return failures ? 1 : 0;

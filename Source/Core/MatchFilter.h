@@ -17,6 +17,19 @@ struct MatchSettings
     bool   linearPhase  = true;
 };
 
+/** A user-placed EQ bell, added on top of the automatic match. */
+struct ManualBand
+{
+    float freqHz   = 1000.0f;
+    float gainDb   = 0.0f;
+    float widthOct = 1.0f; // full width at half maximum, in octaves
+};
+constexpr int   maxManualBands = 8;
+constexpr float maxManualGainDb = 12.0f;
+
+/** Sum of the bands as a smooth curve (Gaussian in log-frequency) on the Signature grid. */
+std::array<float, Signature::numPoints> manualCurveDb (const std::vector<ManualBand>&);
+
 /** FIR length appropriate for a sample rate (keeps ~10 Hz resolution). */
 int defaultFirLength (double sampleRate);
 

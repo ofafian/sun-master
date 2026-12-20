@@ -158,19 +158,24 @@ private:
         if (s.sampleRate <= 0) return;
 
         Signature ref, src;
-        int rv, sv;
+        std::vector<ManualBand> bands;
+        int rv, sv, mv;
         {
             const juce::ScopedLock l (o.dataLock);
             ref = o.reference; src = o.source; rv = o.referenceVersion; sv = o.sourceVersion;
+            bands = o.manualBands; mv = o.manualVersion;
         }
         const bool on = o.apvts.getRawParameterValue (ids::matchOn)->load() > 0.5f;
-        if (haveBuilt && same (s, lastSettings) && rv == lastRefVersion && sv == lastSrcVersion && on == lastOn) return;
-        haveBuilt = true; lastOn = on; lastSettings = s; lastRefVersion = rv; lastSrcVersion = sv;
+        if (haveBuilt && same (s, lastSettings) && rv == lastRefVersion && sv == lastSrcVersion && mv == lastManualVersion && on == lastOn) return;
+        haveBuilt = true; lastOn = on; lastSettings = s; lastRefVersion = rv; lastSrcVersion = sv; lastManualVersion = mv;
 
-        const auto corr = computeCorrectionDb (ref, src, s);
+        const auto autoCorr = computeCorrectionDb (ref, src, s);
+        const auto manual = manualCurveDb (bands);
+        auto corr = autoCorr;
+        for (size_t i = 0; i < corr.size(); ++i) corr[i] = juce::jlimit (-30.0f, 30.0f, corr[i] + manual[i]);
         // "Match off" (A/B) keeps the curve for display but runs a neutral filter, so latency stays constant
         const auto fir = designFir (on ? corr : std::array<float, Signature::numPoints> {}, s);
-        { const juce::ScopedLock l (o.dataLock); o.correction = corr; }
+        { const juce::ScopedLock l (o.dataLock); o.correction = corr; o.autoCorrection = autoCorr; }
 
         juce::AudioBuffer<float> ir (1, (int) fir.size());
         ir.copyFrom (0, 0, fir.data(), (int) fir.size());
@@ -186,7 +191,7 @@ private:
     SpectrumAccumulator accumulator { 8192 };
     MatchSettings lastSettings;
     bool haveBuilt = false, lastOn = true;
-    int lastRefVersion = -1, lastSrcVersion = -1;
+    int lastRefVersion = -1, lastSrcVersion = -1, lastManualVersion = -1;
 };
 
 //==============================================================================
@@ -357,6 +362,17 @@ void SunMasterProcessor::clearSource()
 Signature SunMasterProcessor::getReference() const { const juce::ScopedLock l (dataLock); return reference; }
 Signature SunMasterProcessor::getSource() const { const juce::ScopedLock l (dataLock); return source; }
 std::array<float, Signature::numPoints> SunMasterProcessor::getCorrection() const { const juce::ScopedLock l (dataLock); return correction; }
+std::array<float, Signature::numPoints> SunMasterProcessor::getAutoCorrection() const { const juce::ScopedLock l (dataLock); return autoCorrection; }
+std::vector<ManualBand> SunMasterProcessor::getManualBands() const { const juce::ScopedLock l (dataLock); return manualBands; }
+
+void SunMasterProcessor::setManualBands (const std::vector<ManualBand>& bands)
+{
+    const juce::ScopedLock l (dataLock);
+    manualBands = bands;
+    if ((int) manualBands.size() > maxManualBands) manualBands.resize ((size_t) maxManualBands);
+    ++manualVersion;
+}
+
 juce::String SunMasterProcessor::getReferenceName() const { const juce::ScopedLock l (dataLock); return referenceName; }
 
 //==============================================================================
@@ -384,6 +400,9 @@ void SunMasterProcessor::getStateInformation (juce::MemoryBlock& dest)
         storeSignature (state, "refSig", reference);
         storeSignature (state, "srcSig", source);
         state.setProperty ("refName", referenceName, nullptr);
+        juce::StringArray parts;
+        for (auto& b : manualBands) parts.add (juce::String (b.freqHz) + "," + juce::String (b.gainDb) + "," + juce::String (b.widthOct));
+        state.setProperty ("manualBands", parts.joinIntoString (";"), nullptr);
     }
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
 }
@@ -399,6 +418,15 @@ void SunMasterProcessor::setStateInformation (const void* data, int size)
                 reference = loadSignature (state, "refSig");
                 source = loadSignature (state, "srcSig");
                 referenceName = state.getProperty ("refName").toString();
+                manualBands.clear();
+                for (auto& part : juce::StringArray::fromTokens (state.getProperty ("manualBands").toString(), ";", ""))
+                {
+                    auto f = juce::StringArray::fromTokens (part, ",", "");
+                    if (f.size() == 3 && (int) manualBands.size() < maxManualBands)
+                        manualBands.push_back ({ f[0].getFloatValue(), juce::jlimit (-maxManualGainDb, maxManualGainDb, f[1].getFloatValue()),
+                                                 juce::jlimit (0.25f, 4.0f, f[2].getFloatValue()) });
+                }
+                ++manualVersion;
                 ++referenceVersion; ++sourceVersion;
             }
             refStatus = reference.valid ? RefStatus::ready : RefStatus::none;

@@ -1,0 +1,10 @@
+SunMaster Match - macOS
+
+VST3:       copy "SunMaster Match.vst3" to /Library/Audio/Plug-Ins/VST3
+AU:         copy "SunMaster Match.component" to /Library/Audio/Plug-Ins/Components
+Standalone: drag "SunMaster Match.app" to Applications.
+
+The build is not notarised yet. The first time, right-click the app and choose Open,
+or remove the quarantine flag:
+    xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/SunMaster Match.vst3"
+    xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/Components/SunMaster Match.component"

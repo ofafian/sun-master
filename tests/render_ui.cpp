@@ -1,4 +1,4 @@
-// Renders the editor to PNG files (headless) so the UI can be inspected: render_ui <outdir>
+// Renders the editor to PNG files (headless) so the UI can be inspected: render_ui <outdir> [scale]
 #include "../Source/Plugin/PluginProcessor.h"
 #include <random>
 
@@ -38,9 +38,11 @@ static void feed (SunMasterProcessor& p, const std::vector<float>& in, size_t fr
     }
 }
 
+static float gScale = 1.0f;
+
 static void save (juce::Component& c, const juce::File& f)
 {
-    auto img = c.createComponentSnapshot (c.getLocalBounds(), true, 1.0f);
+    auto img = c.createComponentSnapshot (c.getLocalBounds(), true, gScale);
     f.deleteFile();
     juce::FileOutputStream out (f);
     juce::PNGImageFormat().writeImageToStream (img, out);
@@ -53,6 +55,7 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
     juce::File outDir (argc > 1 ? argv[1] : ".");
+    if (argc > 2) gScale = (float) std::atof (argv[2]); // e.g. 2 for retina screenshots
     const double sr = 44100;
 
     SunMasterProcessor p;

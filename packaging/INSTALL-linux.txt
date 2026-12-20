@@ -1,0 +1,4 @@
+SunMaster Match - Linux
+
+VST3:       copy "SunMaster Match.vst3" to ~/.vst3/ and rescan plugins in your DAW.
+Standalone: run "SunMaster Match" (chmod +x if needed). Needs ALSA or JACK.

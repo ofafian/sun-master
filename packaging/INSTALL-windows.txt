@@ -1,0 +1,5 @@
+SunMaster Match - Windows
+
+VST3:       copy the folder "SunMaster Match.vst3" to C:\Program Files\Common Files\VST3
+            and rescan plugins in your DAW.
+Standalone: run "SunMaster Match.exe".

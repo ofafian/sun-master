@@ -25,7 +25,7 @@ Formatos: **VST3** (Windows / macOS / Linux), **AU** (macOS), **AAX** (Pro Tools
    - **Smoothing**: suavizado de la curva en octavas (más suave = más musical).
    - **Max boost / Max cut**: tope de corrección en dB.
    - **Low / High limit**: banda en la que se hace el match. Los MP3 suelen estar cortados a ~16 kHz: baja *High limit* para no recortar agudos de más.
-   - **Phase**: *Linear* (sin distorsión de fase, ~23 ms de latencia que se informa al host) o *Minimum* (latencia cero).
+   - **Phase**: *Linear* (sin distorsión de fase, ~46 ms de latencia a 44,1 kHz, que se informa al host) o *Minimum* (latencia cero).
    - **Output**: ganancia de salida. El match en sí no cambia el nivel global.
 
 La firma de referencia y la del proyecto se guardan en el estado del proyecto, así que no hace falta volver a cargar el archivo.
@@ -53,3 +53,22 @@ Para ver el interfaz sin DAW: `build/sunmaster_render_ui_artefacts/Release/sunma
 ## Licencia
 
 JUCE es AGPLv3 / comercial: para distribuir el plugin de forma cerrada necesitas una licencia comercial de JUCE.
+
+## Publicar una versión y la página web
+
+`site/index.html` es la página de marketing (inglés, francés y español, mismo estilo que Sunloop). Se publica sola con cada versión:
+
+```bash
+git tag v1.0.0 && git push origin v1.0.0
+```
+
+El workflow `.github/workflows/release.yml` entonces:
+
+1. compila y pasa los tests en Windows, macOS (universal) y Linux, con la versión de la etiqueta;
+2. empaqueta `SunMaster-Match-<versión>-windows-x64.zip`, `-macos-universal.dmg` y `-linux-x64.zip` (`packaging/package.sh`);
+3. crea la *release* de GitHub con esos archivos y las notas generadas;
+4. sustituye `{{VERSION}}`, `{{TAG}}` y `{{REPO}}` en la página y la despliega en GitHub Pages, con los enlaces de descarga de esa versión.
+
+Los pull requests que tocan `site/`, `packaging/` o el workflow hacen el mismo proceso como ensayo, sin publicar nada.
+
+**Requisitos una sola vez**: en *Settings → Pages*, origen *GitHub Actions*. Si el repositorio es privado, las descargas de las *releases* y la página solo funcionan para quien tenga acceso (y Pages en repos privados depende del plan de GitHub).
